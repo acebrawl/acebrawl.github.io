@@ -5,13 +5,17 @@ import {
   WEAPON,
   WORLD,
   type EntityState,
+  type GameMode,
   type MatchStanding,
+  type Team,
 } from '@ace-brawl/shared';
 import { validateHitClaim } from '@ace-brawl/shared';
 
 interface AuthorityPlayer extends EntityState {
   lastClaimAt: number;
   respawnAt: number;
+  invulnerableUntil: number;
+  spawnIndex: number;
 }
 
 export interface AuthorityEvents {
@@ -25,6 +29,30 @@ const SPAWN_POINTS = Array.from({ length: 8 }, (_, i) => {
   const angle = (i / 8) * Math.PI * 2;
   return { x: Math.cos(angle) * 620, y: WORLD.SPAWN_Y + (i % 3) * 35, z: Math.sin(angle) * 620 };
 });
+
+// Team Deathmatch spawns squadrons on opposite sides of the arena.
+const TEAM_SPAWNS: Record<Team, { x: number; y: number; z: number }[]> = {
+  blue: [
+    { x: -640, y: WORLD.SPAWN_Y, z: -300 },
+    { x: -640, y: WORLD.SPAWN_Y + 35, z: 300 },
+    { x: -400, y: WORLD.SPAWN_Y, z: -460 },
+    { x: -400, y: WORLD.SPAWN_Y + 35, z: 460 },
+  ],
+  red: [
+    { x: 640, y: WORLD.SPAWN_Y, z: 300 },
+    { x: 640, y: WORLD.SPAWN_Y + 35, z: -300 },
+    { x: 400, y: WORLD.SPAWN_Y, z: 460 },
+    { x: 400, y: WORLD.SPAWN_Y + 35, z: -460 },
+  ],
+};
+
+function spawnFor(player: AuthorityPlayer, mode: GameMode): { x: number; y: number; z: number } {
+  if (mode === 'tdm' && player.team) {
+    const points = TEAM_SPAWNS[player.team];
+    return points[player.spawnIndex++ % points.length];
+  }
+  return SPAWN_POINTS[player.spawnIndex++ % SPAWN_POINTS.length];
+}
 
 function facingQuaternion(x: number, z: number): { x: number; y: number; z: number; w: number } {
   const yaw = Math.atan2(-x, -z) * 0.5;
@@ -48,6 +76,9 @@ function publicState(player: AuthorityPlayer): EntityState {
     deaths: player.deaths,
     alive: player.alive,
     timestamp: player.timestamp,
+    team: player.team,
+    level: player.level,
+    invulnerable: player.invulnerableUntil > Date.now(),
   };
 }
 
@@ -55,13 +86,15 @@ function publicState(player: AuthorityPlayer): EntityState {
 export class MatchAuthority {
   private readonly players = new Map<string, AuthorityPlayer>();
   private readonly events: AuthorityEvents;
+  private readonly mode: GameMode;
   private matchStart = Date.now();
   private matchEnded = false;
   private matchEndAt = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
 
-  constructor(events: AuthorityEvents) {
+  constructor(events: AuthorityEvents, mode: GameMode = 'ffa') {
     this.events = events;
+    this.mode = mode;
   }
 
   start(): void {
@@ -75,16 +108,18 @@ export class MatchAuthority {
     this.players.clear();
   }
 
-  addPlayer(id: string, name: string): number {
+  addPlayer(id: string, name: string): { colorIndex: number; team?: Team } {
     const index = this.players.size;
-    const spawn = SPAWN_POINTS[index % SPAWN_POINTS.length];
+    const team: Team | undefined = this.mode === 'tdm' ? (index % 2 === 0 ? 'blue' : 'red') : undefined;
     const now = Date.now();
-    this.players.set(id, {
+    const player: AuthorityPlayer = {
       id,
       name: (name || `Pilot${index + 1}`).slice(0, 16),
       colorIndex: index % PILOT_COLORS.length,
-      pos: { ...spawn },
-      quat: facingQuaternion(spawn.x, spawn.z),
+      team,
+      level: 1,
+      pos: { x: 0, y: WORLD.SPAWN_Y, z: 0 },
+      quat: { x: 0, y: 0, z: 0, w: 1 },
       vel: { x: 0, y: 0, z: 0 },
       speed: 0,
       throttle: 0,
@@ -97,8 +132,13 @@ export class MatchAuthority {
       timestamp: now,
       lastClaimAt: 0,
       respawnAt: 0,
-    });
-    return index % PILOT_COLORS.length;
+      invulnerableUntil: now + MATCH.RESPAWN_INVULNERABILITY_MS,
+      spawnIndex: index,
+    };
+    player.pos = { ...spawnFor(player, this.mode) };
+    player.quat = facingQuaternion(player.pos.x, player.pos.z);
+    this.players.set(id, player);
+    return { colorIndex: player.colorIndex, team: player.team };
   }
 
   hasPlayer(id: string): boolean {
@@ -119,6 +159,7 @@ export class MatchAuthority {
     player.throttle = state.throttle;
     player.boosting = state.boosting;
     player.firing = state.firing;
+    if (Number.isFinite(state.level)) player.level = state.level;
     player.timestamp = state.timestamp;
   }
 
@@ -127,8 +168,11 @@ export class MatchAuthority {
     const shooter = this.players.get(shooterId);
     const target = this.players.get(targetId);
     if (!shooter || !target) return;
+    // Squadron mates are immune in Team Deathmatch.
+    if (this.mode === 'tdm' && shooter.team && shooter.team === target.team) return;
 
     const now = Date.now();
+    if (now < target.invulnerableUntil) return;
     const result = validateHitClaim({ targetId, timestamp }, shooter, target, now, shooter.lastClaimAt);
     if (!result.valid) return;
 
@@ -141,6 +185,20 @@ export class MatchAuthority {
       shooter.kills++;
       this.events.onDeath(shooter.id, target.id, shooter.name, target.name);
     }
+  }
+
+  /** Collision deaths are reported by the client and validated as a self-kill. */
+  killPlayer(id: string): void {
+    if (this.matchEnded) return;
+    const player = this.players.get(id);
+    if (!player || !player.alive) return;
+    const now = Date.now();
+    if (now < player.invulnerableUntil) return;
+    player.hp = 0;
+    player.alive = false;
+    player.deaths++;
+    player.respawnAt = now + MATCH.RESPAWN_MS;
+    this.events.onDeath(player.id, null, player.name, null);
   }
 
   private tick(): void {
@@ -160,7 +218,9 @@ export class MatchAuthority {
         player.deaths = 0;
         player.hp = MATCH.MAX_HP;
         player.alive = true;
-        const spawn = SPAWN_POINTS[index++ % SPAWN_POINTS.length];
+        player.invulnerableUntil = now + MATCH.RESPAWN_INVULNERABILITY_MS;
+        player.spawnIndex = index++;
+        const spawn = spawnFor(player, this.mode);
         player.pos = { ...spawn };
         player.quat = facingQuaternion(spawn.x, spawn.z);
         player.vel = { x: 0, y: 0, z: 0 };
@@ -175,7 +235,8 @@ export class MatchAuthority {
       if (player.alive || now < player.respawnAt) continue;
       player.alive = true;
       player.hp = MATCH.MAX_HP;
-      const spawn = SPAWN_POINTS[player.colorIndex % SPAWN_POINTS.length];
+      player.invulnerableUntil = now + MATCH.RESPAWN_INVULNERABILITY_MS;
+      const spawn = spawnFor(player, this.mode);
       player.pos = { ...spawn };
       player.quat = facingQuaternion(spawn.x, spawn.z);
       player.vel = { x: 0, y: 0, z: 0 };
@@ -196,6 +257,7 @@ export class MatchAuthority {
       name: p.name,
       kills: p.kills,
       deaths: p.deaths,
+      team: p.team,
     })).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
   }
 }

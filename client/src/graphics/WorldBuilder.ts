@@ -73,7 +73,8 @@ export class WorldBuilder {
   }
 
   private buildWater(): void {
-    const geometry = this.track(new THREE.PlaneGeometry(6500, 6500, 56, 56));
+    // Far beyond the camera's 6000-unit far plane so its square edge is never visible.
+    const geometry = this.track(new THREE.PlaneGeometry(20000, 20000, 56, 56));
     const pos = geometry.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
@@ -105,6 +106,8 @@ export class WorldBuilder {
     const cloudMat = this.trackMat(new THREE.MeshStandardMaterial({ color: PALETTE.cloud, flatShading: true, roughness: 1, transparent: true, opacity: 0.94 }));
 
     const cloudGeo = this.track(new THREE.IcosahedronGeometry(1, 1));
+    let lighthouseSpot: { x: number; y: number; z: number } | null = null;
+    let closestToCentre = Infinity;
 
     for (let i = 0; i < 18; i++) {
       const x = (rand() * 2 - 1) * (WORLD.HALF_X - 140);
@@ -156,9 +159,69 @@ export class WorldBuilder {
 
       this.group.add(island);
 
-      this.colliders.push({ x, y: topY + 1, z, radius: radius * 0.96 });
-      this.colliders.push({ x, y: topY - height * 0.32, z, radius: radius * 0.68 });
+      // The island nearest the arena centre gets a landmark lighthouse.
+      const distanceToCentre = x * x + z * z;
+      if (distanceToCentre < closestToCentre) {
+        closestToCentre = distanceToCentre;
+        lighthouseSpot = { x, y: topY, z };
+      }
+
+      // One exact cone descriptor instead of overlapping spheres that caused
+      // phantom hits well outside the visible rock.
+      this.colliders.push({ x, y: topY, z, radius: radius * 0.99, height });
     }
+
+    if (lighthouseSpot) this.buildLighthouse(lighthouseSpot);
+  }
+
+  /** Decorative striped lighthouse on the central island — no extra collider. */
+  private buildLighthouse(spot: { x: number; y: number; z: number }): void {
+    const group = new THREE.Group();
+    group.position.set(spot.x, spot.y + 2, spot.z);
+
+    const white = this.trackMat(new THREE.MeshStandardMaterial({ color: 0xfff4e2, flatShading: true, roughness: 0.8 }));
+    const red = this.trackMat(new THREE.MeshStandardMaterial({ color: 0xff5a4d, flatShading: true, roughness: 0.78 }));
+    const dark = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x123b5c, flatShading: true, roughness: 0.8 }));
+    const lamp = this.trackMat(new THREE.MeshStandardMaterial({
+      color: 0xffe9a8, emissive: 0xffb734, emissiveIntensity: 0.75, flatShading: true, roughness: 0.5,
+    }));
+
+    const segments = [
+      { h: 20, bottom: 10, top: 8.6, material: white },
+      { h: 18, bottom: 8.6, top: 7.3, material: red },
+      { h: 18, bottom: 7.3, top: 6, material: white },
+    ];
+    let height = 0;
+    for (const segment of segments) {
+      const mesh = new THREE.Mesh(
+        this.track(new THREE.CylinderGeometry(segment.top, segment.bottom, segment.h, 10)),
+        segment.material,
+      );
+      mesh.position.y = height + segment.h / 2;
+      mesh.castShadow = true;
+      group.add(mesh);
+      height += segment.h;
+    }
+
+    const gallery = new THREE.Mesh(this.track(new THREE.CylinderGeometry(9.5, 9.5, 3.5, 10)), dark);
+    gallery.position.y = height + 1.75;
+    gallery.castShadow = true;
+    group.add(gallery);
+
+    const lantern = new THREE.Mesh(this.track(new THREE.CylinderGeometry(6.2, 6.2, 10, 10)), lamp);
+    lantern.position.y = height + 8.5;
+    group.add(lantern);
+
+    const roof = new THREE.Mesh(this.track(new THREE.ConeGeometry(8.5, 10, 10)), red);
+    roof.position.y = height + 18.5;
+    roof.castShadow = true;
+    group.add(roof);
+
+    const door = new THREE.Mesh(this.track(new THREE.BoxGeometry(3.5, 7, 1)), dark);
+    door.position.set(0, 3.5, 9.6);
+    group.add(door);
+
+    this.group.add(group);
   }
 
   private buildCloudRings(rand: () => number): void {

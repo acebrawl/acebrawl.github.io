@@ -18,15 +18,16 @@ export const WORLD = {
 
 /** Arcade flight tuning. Speeds are metres per second. */
 export const FLIGHT = {
-  MIN_SPEED: 75,
+  // Tight speed band: cruising stays steady instead of drifting to extremes.
+  MIN_SPEED: 120,
   CRUISE_SPEED: 145,
-  MAX_SPEED: 210,
-  BOOST_BONUS: 95,
+  MAX_SPEED: 170,
+  BOOST_BONUS: 30,
 
   THROTTLE_RATE: 0.55,
-  BOOST_DRAIN: 0.34,
-  BOOST_REGEN: 0.18,
-  BOOST_REGEN_DELAY: 0.45,
+  BOOST_DRAIN: 0.3,
+  BOOST_REGEN: 0.06,
+  BOOST_REGEN_DELAY: 1.5,
 
   STEER_LAMBDA: 3.2,
   STEER_GAIN: 1.4,
@@ -49,10 +50,12 @@ export const CAMERA = {
   FOV_CRUISE: 60,
   FOV_BOOST: 78,
   FOV_BRAKE: 52,
+  FOV_ZOOM: 38,
   FOV_LAMBDA: 3.5,
   POSITION_LAMBDA: 16,
   ROTATION_LAMBDA: 8.0,
-  ROLL_INHERITANCE: 0.35,
+  /** Camera banks with the aircraft so A/D rolls feel connected to the view. */
+  ROLL_INHERITANCE: 1,
   OFFSET: { x: 0, y: 3.2, z: 10.5 },
   LOOK_AHEAD: 28,
 } as const;
@@ -80,6 +83,8 @@ export const MATCH = {
   DURATION_MS: 5 * 60 * 1000,
   PODIUM_MS: 15000,
   MAX_HP: 100,
+  /** Brief damage immunity after spawning so pilots can't be spawn-camped. */
+  RESPAWN_INVULNERABILITY_MS: 900,
 } as const;
 
 /** Distinct vibrant plane colours assigned to pilots. */

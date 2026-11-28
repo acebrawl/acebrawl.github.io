@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MATCH, PILOT_COLORS, WEAPON, type EntityState } from '@ace-brawl/shared';
+import { MATCH, PILOT_COLORS, WEAPON, type EntityState, type Team } from '@ace-brawl/shared';
 import { buildPlaneMesh, type PlaneVisual } from '../graphics/PlaneMeshBuilder';
 import type { VFXManager } from '../graphics/VFXManager';
 import type { DamageableTarget } from './ProjectilePool';
@@ -38,6 +38,7 @@ export class RemoteAircraft implements DamageableTarget {
   speed = 0;
   name = '';
   colorIndex = 0;
+  team?: Team;
 
   private readonly visual: PlaneVisual;
   private readonly vfx: VFXManager;
@@ -56,6 +57,7 @@ export class RemoteAircraft implements DamageableTarget {
     this.id = initial.id;
     this.vfx = vfx;
     this.colorIndex = initial.colorIndex;
+    this.team = initial.team;
     this.name = initial.name;
     this.visual = buildPlaneMesh(PILOT_COLORS[initial.colorIndex % PILOT_COLORS.length]);
     this.group = this.visual.group;
@@ -91,6 +93,7 @@ export class RemoteAircraft implements DamageableTarget {
   applyState(state: EntityState, serverTime: number): void {
     if (state.id !== this.id) return;
     this.name = state.name;
+    this.team = state.team;
     this.hp = state.hp;
     this.speed = state.speed;
     this.firing = state.firing;

@@ -1,5 +1,13 @@
 import { joinRoom, roles, type MessageAction, type Room, type SharedState, type UserState } from 'trystero';
-import { type EntityState, type InputPayload, type MatchStanding, type QuatData, type Vec3Data } from '@ace-brawl/shared';
+import {
+  type EntityState,
+  type GameMode,
+  type InputPayload,
+  type MatchStanding,
+  type QuatData,
+  type Team,
+  type Vec3Data,
+} from '@ace-brawl/shared';
 import { MatchAuthority } from './MatchAuthority';
 
 const APP_ID = 'acebrawl.github.io';
@@ -22,6 +30,8 @@ interface HelloPayload {
 interface WelcomePayload {
   id: string;
   colorIndex: number;
+  mode: GameMode;
+  team?: Team;
 }
 
 interface PlayerUpdatePayload {
@@ -56,10 +66,11 @@ export interface RoomListing {
   roomId: string;
   hostName: string;
   players: number;
+  mode: GameMode;
 }
 
 export interface PeerHandlers {
-  onWelcome(id: string, colorIndex: number, isHost: boolean, roomCode: string): void;
+  onWelcome(id: string, colorIndex: number, isHost: boolean, roomCode: string, mode: GameMode, team?: Team): void;
   onWorldState(states: EntityState[], hostTime: number, matchRemainingMs: number): void;
   onDeath(victimId: string, killerId: string | null, victimName: string, killerName: string | null): void;
   onMatchEnd(standings: MatchStanding[]): void;
@@ -94,6 +105,7 @@ export class PeerNetwork {
   private deaths: MessageAction<DeathPayload> | null = null;
   private matchEnds: MessageAction<MatchEndPayload> | null = null;
   private matchStarts: MessageAction<null> | null = null;
+  private collisions: MessageAction<{ id: string }> | null = null;
 
   constructor(handlers: PeerHandlers) {
     this.handlers = handlers;
@@ -131,28 +143,30 @@ export class PeerNetwork {
       .map(([userId, value]) => ({ userId, listing: value as RoomListing }));
   }
 
-  async create(name: string): Promise<string> {
+  async create(name: string, mode: GameMode): Promise<string> {
     const used = new Set(this.getRooms().map((room) => room.listing.code));
     const available = ROOM_WORDS.filter((word) => !used.has(word));
     const code = available[Math.floor(Math.random() * available.length)] ?? 'ACE1';
     this.shortCode = code;
-    const fullRoomId = await this.open(code, name, true);
-    await this.listings?.set({ code, roomId: fullRoomId, hostName: name, players: 1 });
+    const fullRoomId = await this.open(code, name, true, mode);
+    await this.listings?.set({ code, roomId: fullRoomId, hostName: name, players: 1, mode });
     return code;
   }
 
-  async joinCode(code: string, name: string): Promise<void> {
+  /** Returns false when no open room has that code; nothing is joined. */
+  async joinCode(code: string, name: string): Promise<boolean> {
     const normalised = code.trim().toUpperCase();
     const match = this.getRooms().find((room) => room.listing.code === normalised);
     if (!match) {
       this.handlers.onError('That room is not open right now');
-      return;
+      return false;
     }
     this.shortCode = normalised;
-    await this.open(match.listing.roomId, name, false);
+    await this.open(match.listing.roomId, name, false, match.listing.mode ?? 'ffa');
+    return true;
   }
 
-  private async open(code: string, name: string, asHost: boolean): Promise<string> {
+  private async open(code: string, name: string, asHost: boolean, mode: GameMode): Promise<string> {
     this.disposed = false;
     const room = joinRoom(
       {
@@ -178,6 +192,7 @@ export class PeerNetwork {
     this.deaths = room.makeAction<DeathPayload>('death');
     this.matchEnds = room.makeAction<MatchEndPayload>('match-end');
     this.matchStarts = room.makeAction<null>('match-start');
+    this.collisions = room.makeAction<{ id: string }>('collision');
 
     const hostState: SharedState<string | null> = room.makeState<string>('host-id', null, { roles: 'admin' });
     if (this.isHost) {
@@ -202,6 +217,7 @@ export class PeerNetwork {
               roomId: self.roomId,
               hostName: name,
               players: players.length,
+              mode,
             });
           }
         },
@@ -218,10 +234,10 @@ export class PeerNetwork {
           void this.matchStarts?.send(null);
           this.handlers.onMatchStart();
         },
-      });
-      const colorIndex = this.authority.addPlayer(this.selfId, name);
+      }, mode);
+      const identity = this.authority.addPlayer(this.selfId, name);
       this.authority.start();
-      this.handlers.onWelcome(this.selfId, colorIndex, true, this.shortCode);
+      this.handlers.onWelcome(this.selfId, identity.colorIndex, true, this.shortCode, mode, identity.team);
     } else {
       const knownHost = hostState.get();
       if (knownHost) {
@@ -232,7 +248,7 @@ export class PeerNetwork {
 
     this.welcome.onMessage((payload) => {
       if (payload.id !== this.selfId) return;
-      this.handlers.onWelcome(payload.id, payload.colorIndex, false, this.shortCode);
+      this.handlers.onWelcome(payload.id, payload.colorIndex, false, this.shortCode, payload.mode, payload.team);
     });
     this.updates.onMessage((payload) => {
       if (this.isHost) this.authority?.updatePlayer(payload.id, payload.state);
@@ -240,8 +256,11 @@ export class PeerNetwork {
     this.hello.onMessage((payload) => {
       if (!this.isHost || !this.authority) return;
       if (!this.authority.hasPlayer(payload.id)) {
-        const colorIndex = this.authority.addPlayer(payload.id, payload.name);
-        void this.welcome?.send({ id: payload.id, colorIndex }, { target: payload.id });
+        const identity = this.authority.addPlayer(payload.id, payload.name);
+        void this.welcome?.send(
+          { id: payload.id, colorIndex: identity.colorIndex, mode, team: identity.team },
+          { target: payload.id },
+        );
       }
     });
     this.world.onMessage((payload) => {
@@ -263,6 +282,9 @@ export class PeerNetwork {
     this.matchStarts.onMessage(() => {
       if (!this.isHost) this.handlers.onMatchStart();
     });
+    this.collisions.onMessage((payload) => {
+      if (this.isHost) this.authority?.killPlayer(payload.id);
+    });
 
     room.onUserLeave(({ userId }) => {
       if (this.isHost) {
@@ -282,6 +304,7 @@ export class PeerNetwork {
     quat: QuatData,
     vel: Vec3Data,
     speed: number,
+    level = 1,
   ): void {
     const state: EntityState = {
       id: this.selfId,
@@ -299,11 +322,21 @@ export class PeerNetwork {
       deaths: 0,
       alive: true,
       timestamp: Date.now(),
+      level,
     };
     if (this.isHost) {
       this.authority?.updatePlayer(this.selfId, state);
     } else if (this.hostId && this.updates) {
       void this.updates.send({ id: this.selfId, state }, { target: this.hostId });
+    }
+  }
+
+  /** Reports a local plane/object collision to the host as a death. */
+  sendCollisionDeath(): void {
+    if (this.isHost) {
+      this.authority?.killPlayer(this.selfId);
+    } else if (this.hostId) {
+      void this.collisions?.send({ id: this.selfId }, { target: this.hostId });
     }
   }
 

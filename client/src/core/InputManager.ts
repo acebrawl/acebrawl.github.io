@@ -11,6 +11,7 @@ export class InputManager {
   private cursorY = 0;
   private readonly keys = new Set<string>();
   private mouseDown = false;
+  zoom = false;
   enabled = true;
 
   private readonly onMouseMove = (e: MouseEvent): void => {
@@ -24,10 +25,12 @@ export class InputManager {
   private readonly onMouseDown = (e: MouseEvent): void => {
     if (!this.enabled) return;
     if (e.button === 0) this.mouseDown = true;
+    if (e.button === 2) this.zoom = true;
   };
 
   private readonly onMouseUp = (e: MouseEvent): void => {
     if (e.button === 0) this.mouseDown = false;
+    if (e.button === 2) this.zoom = false;
   };
 
   private readonly onKeyDown = (e: KeyboardEvent): void => {
@@ -44,6 +47,7 @@ export class InputManager {
   private readonly onBlur = (): void => {
     this.keys.clear();
     this.mouseDown = false;
+    this.zoom = false;
   };
 
   private readonly onContextMenu = (e: Event): void => e.preventDefault();
@@ -56,6 +60,13 @@ export class InputManager {
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.onBlur);
     target.addEventListener('contextmenu', this.onContextMenu);
+  }
+
+  /** Clears held keys/buttons so a pause cannot leak stale input on resume. */
+  reset(): void {
+    this.keys.clear();
+    this.mouseDown = false;
+    this.zoom = false;
   }
 
   /** Returns a freshly built payload. Call once per simulation frame. */

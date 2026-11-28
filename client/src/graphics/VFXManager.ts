@@ -5,6 +5,7 @@ const MAX_POINTS = 72;
 const BASE_WIDTH = 0.12;
 const BOOST_WIDTH = 0.5;
 
+const SPEED_LINE_COUNT = 48;
 const SPARK_COUNT = 180;
 const EXPLOSION_COUNT = 6;
 const EXPLOSION_PARTS = 6;
@@ -17,6 +18,8 @@ interface Trail {
   history: Float32Array;
   count: number;
   head: number;
+  fade: number;
+  wasActive: boolean;
 }
 
 interface Explosion {
@@ -31,6 +34,21 @@ interface Explosion {
 interface Flash {
   mesh: THREE.Mesh;
   age: number;
+}
+
+interface Debris {
+  mesh: THREE.Mesh;
+  velocity: THREE.Vector3;
+  spin: THREE.Vector3;
+  life: number;
+  maxLife: number;
+}
+
+interface SmokePuff {
+  mesh: THREE.Mesh;
+  velocity: THREE.Vector3;
+  life: number;
+  maxLife: number;
 }
 
 // Hot-loop scratch objects. Never allocate inside update().
@@ -48,6 +66,15 @@ const _flashAxis = new THREE.Vector3(0, 0, 1);
  */
 export class VFXManager {
   private readonly trails: Trail[] = [];
+  private readonly localAnchors: THREE.Object3D[];
+  private readonly speedLineGroup = new THREE.Group();
+  private readonly speedLines: THREE.LineSegments;
+  private readonly speedLinePositions = new Float32Array(SPEED_LINE_COUNT * 2 * 3);
+  private readonly speedLineColors = new Float32Array(SPEED_LINE_COUNT * 2 * 3);
+  private readonly speedLineX = new Float32Array(SPEED_LINE_COUNT);
+  private readonly speedLineY = new Float32Array(SPEED_LINE_COUNT);
+  private readonly speedLineZ = new Float32Array(SPEED_LINE_COUNT);
+  private readonly speedLineLength = new Float32Array(SPEED_LINE_COUNT);
   private readonly geometries: THREE.BufferGeometry[] = [];
   private readonly materials: THREE.Material[] = [];
   private readonly scene: THREE.Scene;
@@ -70,12 +97,37 @@ export class VFXManager {
   private readonly flashGeometry: THREE.BufferGeometry;
   private flashCursor = 0;
 
+  private readonly debris: Debris[] = [];
+  private readonly debrisGeometry: THREE.BufferGeometry;
+  private readonly smoke: SmokePuff[] = [];
+  private readonly smokeGeometry: THREE.BufferGeometry;
+  private smokeCursor = 0;
+  private smokeEmitTimer = 0;
+
   private shake = 0;
 
   constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, wingtips: [THREE.Object3D, THREE.Object3D]) {
     this.scene = scene;
     _right.setFromMatrixColumn(camera.matrixWorld, 0).normalize();
+    this.localAnchors = [...wingtips];
     for (const anchor of wingtips) this.trails.push(this.createTrail(anchor));
+
+    // --- Boost-only air-speed streaks, drawn in camera space. ---
+    const speedGeometry = new THREE.BufferGeometry();
+    speedGeometry.setAttribute('position', new THREE.BufferAttribute(this.speedLinePositions, 3));
+    speedGeometry.setAttribute('color', new THREE.BufferAttribute(this.speedLineColors, 3));
+    const speedMaterial = new THREE.LineBasicMaterial({
+      vertexColors: true, transparent: true, opacity: 0.8,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+    this.geometries.push(speedGeometry);
+    this.materials.push(speedMaterial);
+    this.speedLines = new THREE.LineSegments(speedGeometry, speedMaterial);
+    this.speedLines.frustumCulled = false;
+    this.speedLines.visible = false;
+    this.speedLineGroup.add(this.speedLines);
+    this.scene.add(this.speedLineGroup);
+    for (let i = 0; i < SPEED_LINE_COUNT; i++) this.resetSpeedLine(i);
 
     // --- Sparks ---
     this.sparkGeometry = new THREE.BufferGeometry();
@@ -134,6 +186,40 @@ export class VFXManager {
       scene.add(mesh);
       this.flashes.push({ mesh, age: 0 });
     }
+
+    // --- Plane-break debris ---
+    this.debrisGeometry = new THREE.BoxGeometry(1, 0.28, 1.2);
+    this.geometries.push(this.debrisGeometry);
+    for (let i = 0; i < 12; i++) {
+      const material = new THREE.MeshStandardMaterial({
+        color: 0xffffff, flatShading: true, transparent: true, opacity: 1, roughness: 0.7,
+      });
+      this.materials.push(material);
+      const mesh = new THREE.Mesh(this.debrisGeometry, material);
+      mesh.visible = false;
+      scene.add(mesh);
+      this.debris.push({
+        mesh,
+        velocity: new THREE.Vector3(),
+        spin: new THREE.Vector3(),
+        life: 0,
+        maxLife: 1,
+      });
+    }
+
+    // --- Low-health smoke ---
+    this.smokeGeometry = new THREE.IcosahedronGeometry(1, 0);
+    this.geometries.push(this.smokeGeometry);
+    for (let i = 0; i < 18; i++) {
+      const material = new THREE.MeshBasicMaterial({
+        color: 0x4a4f57, transparent: true, opacity: 0, depthWrite: false,
+      });
+      this.materials.push(material);
+      const mesh = new THREE.Mesh(this.smokeGeometry, material);
+      mesh.visible = false;
+      scene.add(mesh);
+      this.smoke.push({ mesh, velocity: new THREE.Vector3(), life: 0, maxLife: 1 });
+    }
   }
 
   private createTrail(anchor: THREE.Object3D): Trail {
@@ -181,22 +267,130 @@ export class VFXManager {
       history: new Float32Array(MAX_POINTS * 3),
       count: 0,
       head: 0,
+      fade: 0,
+      wasActive: false,
     };
   }
 
-  update(dt: number, camera: THREE.PerspectiveCamera, boosting: boolean): void {
-    this.updateTrails(camera, boosting);
+  update(dt: number, camera: THREE.PerspectiveCamera, boosting: boolean, hardTurn = false): void {
+    this.updateTrails(dt, camera, boosting, hardTurn);
+    this.updateSpeedLines(dt, camera, boosting);
     this.updateSparks(dt);
     this.updateExplosions(dt);
     this.updateFlashes(dt);
+    this.updateDebris(dt);
   }
 
-  private updateTrails(camera: THREE.PerspectiveCamera, boosting: boolean): void {
+  /** Emits and advances smoke puffs; call each frame while health is low. */
+  updateSmoke(dt: number, pos: THREE.Vector3, active: boolean): void {
+    if (active) {
+      this.smokeEmitTimer -= dt;
+      if (this.smokeEmitTimer <= 0) {
+        this.smokeEmitTimer = 0.07;
+        const puff = this.smoke[this.smokeCursor];
+        this.smokeCursor = (this.smokeCursor + 1) % this.smoke.length;
+        puff.mesh.visible = true;
+        puff.mesh.position.copy(pos);
+        puff.mesh.position.x += (Math.random() * 2 - 1) * 0.6;
+        puff.mesh.position.y += (Math.random() * 2 - 1) * 0.4;
+        puff.velocity.set((Math.random() * 2 - 1) * 2, 3 + Math.random() * 2, (Math.random() * 2 - 1) * 2);
+        puff.maxLife = 0.9 + Math.random() * 0.5;
+        puff.life = puff.maxLife;
+        puff.mesh.scale.setScalar(0.6);
+      }
+    } else {
+      this.smokeEmitTimer = 0;
+    }
+    for (const puff of this.smoke) {
+      if (puff.life <= 0) continue;
+      puff.life -= dt;
+      if (puff.life <= 0) {
+        puff.mesh.visible = false;
+        continue;
+      }
+      puff.mesh.position.addScaledVector(puff.velocity, dt);
+      const t = puff.life / puff.maxLife;
+      puff.mesh.scale.setScalar(0.6 + (1 - t) * 2.2);
+      (puff.mesh.material as THREE.MeshBasicMaterial).opacity = t * 0.55;
+    }
+  }
+
+  private updateDebris(dt: number): void {
+    for (const piece of this.debris) {
+      if (piece.life <= 0) continue;
+      piece.life -= dt;
+      if (piece.life <= 0) {
+        piece.mesh.visible = false;
+        continue;
+      }
+      piece.mesh.position.addScaledVector(piece.velocity, dt);
+      piece.velocity.y -= 22 * dt;
+      piece.mesh.rotation.x += piece.spin.x * dt;
+      piece.mesh.rotation.y += piece.spin.y * dt;
+      piece.mesh.rotation.z += piece.spin.z * dt;
+      const t = piece.life / piece.maxLife;
+      (piece.mesh.material as THREE.MeshStandardMaterial).opacity = Math.min(1, t * 2);
+    }
+  }
+
+  private resetSpeedLine(index: number): void {
+    this.speedLineX[index] = (Math.random() * 2 - 1) * 15;
+    this.speedLineY[index] = (Math.random() * 2 - 1) * 9;
+    this.speedLineZ[index] = -8 - Math.random() * 38;
+    this.speedLineLength[index] = 2 + Math.random() * 4;
+    const v = index * 6;
+    _color.setHex(Math.random() > 0.5 ? 0xdff6ff : 0x7fe9ff);
+    this.speedLineColors[v] = _color.r;
+    this.speedLineColors[v + 1] = _color.g;
+    this.speedLineColors[v + 2] = _color.b;
+    this.speedLineColors[v + 3] = _color.r * 0.15;
+    this.speedLineColors[v + 4] = _color.g * 0.15;
+    this.speedLineColors[v + 5] = _color.b * 0.15;
+  }
+
+  private updateSpeedLines(dt: number, camera: THREE.PerspectiveCamera, boosting: boolean): void {
+    this.speedLines.visible = boosting;
+    if (!boosting) return;
+    this.speedLineGroup.position.copy(camera.position);
+    this.speedLineGroup.quaternion.copy(camera.quaternion);
+    for (let i = 0; i < SPEED_LINE_COUNT; i++) {
+      this.speedLineZ[i] += dt * 95;
+      if (this.speedLineZ[i] > -4) this.resetSpeedLine(i);
+      const v = i * 6;
+      const x = this.speedLineX[i];
+      const y = this.speedLineY[i];
+      const z = this.speedLineZ[i];
+      this.speedLinePositions[v] = x;
+      this.speedLinePositions[v + 1] = y;
+      this.speedLinePositions[v + 2] = z;
+      this.speedLinePositions[v + 3] = x;
+      this.speedLinePositions[v + 4] = y;
+      this.speedLinePositions[v + 5] = z - this.speedLineLength[i];
+    }
+    (this.speedLines.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
+    (this.speedLines.geometry.getAttribute('color') as THREE.BufferAttribute).needsUpdate = true;
+  }
+
+  private updateTrails(dt: number, camera: THREE.PerspectiveCamera, boosting: boolean, hardTurn: boolean): void {
     _right.setFromMatrixColumn(camera.matrixWorld, 0).normalize();
     _baseColor.setHex(boosting ? PALETTE.trailBoost : PALETTE.trail);
     const width = boosting ? BOOST_WIDTH : BASE_WIDTH;
+    const smoothing = 1 - Math.exp(-6 * dt);
 
     for (const trail of this.trails) {
+      const local = this.localAnchors.includes(trail.anchor);
+      const active = !local || hardTurn;
+      trail.fade += ((active ? 1 : 0) - trail.fade) * smoothing;
+      if (local && active && !trail.wasActive) {
+        // Start fresh at the wingtip instead of replaying a stale ribbon.
+        trail.count = 0;
+        trail.head = 0;
+        trail.mesh.geometry.setDrawRange(0, 0);
+      }
+      trail.wasActive = active;
+      trail.mesh.visible = trail.fade > 0.01;
+      (trail.mesh.material as THREE.MeshBasicMaterial).opacity = 0.5 * trail.fade;
+      if (!trail.mesh.visible) continue;
       trail.anchor.getWorldPosition(_worldPos);
       const h = trail.head * 3;
       trail.history[h] = _worldPos.x;
@@ -333,6 +527,35 @@ export class VFXManager {
     this.addShake(0.9);
   }
 
+  /** Breaks the aircraft into tumbling fragments on a fatal impact. */
+  spawnPlaneBreak(pos: THREE.Vector3, colorHex: number): void {
+    const color = new THREE.Color(colorHex);
+    for (const piece of this.debris) {
+      piece.mesh.visible = true;
+      piece.mesh.position.copy(pos);
+      piece.mesh.quaternion.setFromEuler(new THREE.Euler(
+        Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI,
+      ));
+      piece.mesh.scale.set(0.7 + Math.random() * 0.9, 1, 0.8 + Math.random() * 0.8);
+      piece.velocity.set(
+        (Math.random() * 2 - 1) * 26,
+        8 + Math.random() * 20,
+        (Math.random() * 2 - 1) * 26,
+      );
+      piece.spin.set(
+        (Math.random() * 2 - 1) * 9,
+        (Math.random() * 2 - 1) * 9,
+        (Math.random() * 2 - 1) * 9,
+      );
+      piece.maxLife = 1.1 + Math.random() * 0.9;
+      piece.life = piece.maxLife;
+      const material = piece.mesh.material as THREE.MeshStandardMaterial;
+      material.color.copy(color).multiplyScalar(0.6 + Math.random() * 0.5);
+      material.opacity = 1;
+    }
+    this.addShake(1.1);
+  }
+
   flashMuzzle(pos: THREE.Vector3, direction: THREE.Vector3): void {
     const flash = this.flashes[this.flashCursor];
     this.flashCursor = (this.flashCursor + 1) % this.flashes.length;
@@ -346,6 +569,11 @@ export class VFXManager {
 
   addShake(amount: number): void {
     this.shake = Math.min(2.2, this.shake + amount);
+  }
+
+  /** Keeps a minimum tremor while an action (like firing) is held. */
+  sustainShake(amount: number): void {
+    this.shake = Math.max(this.shake, amount);
   }
 
   /** Returns a decaying random offset; caller must restore camera position. */
@@ -389,6 +617,14 @@ export class VFXManager {
       trail.count = 0;
       trail.head = 0;
       trail.mesh.geometry.setDrawRange(0, 0);
+    }
+    for (const piece of this.debris) {
+      piece.life = 0;
+      piece.mesh.visible = false;
+    }
+    for (const puff of this.smoke) {
+      puff.life = 0;
+      puff.mesh.visible = false;
     }
   }
 

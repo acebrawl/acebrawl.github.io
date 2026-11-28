@@ -1,5 +1,8 @@
 /** Compact, renderer-agnostic data shapes shared across the network boundary. */
 
+export type GameMode = 'ffa' | 'tdm';
+export type Team = 'blue' | 'red';
+
 export interface Vec3Data {
   x: number;
   y: number;
@@ -51,6 +54,12 @@ export interface EntityState {
   deaths: number;
   alive: boolean;
   timestamp: number;
+  /** Present in Team Deathmatch; absent in Free For All. */
+  team?: Team;
+  /** Pilot level from the player's encrypted local vault, shared with the room. */
+  level?: number;
+  /** True during the brief post-respawn damage immunity. */
+  invulnerable?: boolean;
 }
 
 export type ClientMessage =
@@ -60,7 +69,7 @@ export type ClientMessage =
   | { type: 'PING'; timestamp: number };
 
 export type ServerMessage =
-  | { type: 'WELCOME'; id: string; colorIndex: number; worldTime: number }
+  | { type: 'WELCOME'; id: string; colorIndex: number; worldTime: number; mode: GameMode; team?: Team }
   | { type: 'WORLD_STATE'; players: EntityState[]; serverTime: number; matchRemainingMs: number }
   | { type: 'PLAYER_DIED'; victimId: string; killerId: string | null; victimName: string; killerName: string | null }
   | { type: 'PLAYER_LEFT'; id: string }
@@ -74,6 +83,7 @@ export interface MatchStanding {
   name: string;
   kills: number;
   deaths: number;
+  team?: Team;
 }
 
 export interface CollisionSphere {
@@ -81,4 +91,6 @@ export interface CollisionSphere {
   y: number;
   z: number;
   radius: number;
+  /** Island cone depth below the cap; absent means a plain sphere. */
+  height?: number;
 }

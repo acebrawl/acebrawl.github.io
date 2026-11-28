@@ -38,6 +38,8 @@ export class Aircraft {
   hp: number = MATCH.MAX_HP;
   alive = true;
   respawned = false;
+  /** Set when the plane strikes an island; main turns this into a death. */
+  collided = false;
 
   private readonly baseQuat = new THREE.Quaternion();
   private readonly visual: PlaneVisual;
@@ -45,6 +47,8 @@ export class Aircraft {
   private readonly spawnPoints: THREE.Vector3[] = [];
   private boostDelay = 0;
   private spawnIndex = 0;
+  /** Manual roll target, clamped like the original design. */
+  private manualTarget = 0;
 
   constructor(scene: THREE.Scene, color: number, colliders: readonly CollisionSphere[]) {
     this.colliders = colliders;
@@ -85,14 +89,18 @@ export class Aircraft {
     // --- Banking: automatic from turn direction, manual from A/D. ---
     _cross.crossVectors(_planeFwd, _target);
     const autoBank = THREE.MathUtils.clamp(-_cross.y * FLIGHT.BANK_PER_TURN, -FLIGHT.MAX_AUTO_BANK, FLIGHT.MAX_AUTO_BANK);
-    let targetBank = autoBank;
+    // Original behaviour: A/D rolls up to a capped manual bank angle, and
+    // releasing returns smoothly to the normal turn-based auto bank.
     if (input.roll !== 0) {
-      targetBank = THREE.MathUtils.clamp(
-        this.bank + input.roll * FLIGHT.MANUAL_BANK_RATE * dt,
+      this.manualTarget = THREE.MathUtils.clamp(
+        this.manualTarget + input.roll * FLIGHT.MANUAL_BANK_RATE * dt,
         -FLIGHT.MAX_MANUAL_BANK,
         FLIGHT.MAX_MANUAL_BANK,
       );
+    } else {
+      this.manualTarget = 0;
     }
+    const targetBank = input.roll !== 0 ? this.manualTarget : autoBank;
     this.bank += (targetBank - this.bank) * (1 - Math.exp(-FLIGHT.BANK_LAMBDA * dt));
 
     // --- Throttle / boost. ---
@@ -142,21 +150,27 @@ export class Aircraft {
     const r = FLIGHT.COLLISION_RADIUS;
     for (const c of this.colliders) {
       const dx = this.pos.x - c.x;
-      const dy = this.pos.y - c.y;
       const dz = this.pos.z - c.z;
-      const reach = c.radius + r;
-      if (dx * dx + dy * dy + dz * dz < reach * reach) return true;
+      const horizontal = Math.hypot(dx, dz);
+      if (c.height === undefined) {
+        const dy = this.pos.y - c.y;
+        const reach = c.radius + r;
+        if (dx * dx + dy * dy + dz * dz < reach * reach) return true;
+        continue;
+      }
+      // Islands are cones: radius tapers linearly from the grassy cap to the tip.
+      const depth = c.y - this.pos.y;
+      if (depth < -4 || depth > c.height) continue;
+      const coneRadius = c.radius * (1 - Math.max(0, depth) / c.height);
+      if (horizontal < coneRadius + r) return true;
     }
     return false;
   }
 
   private resolveCollisions(): void {
-    const hitWorld =
-      this.pos.y < WORLD.WATER_Y + 4 ||
-      this.pos.y > WORLD.CEILING_Y ||
-      Math.abs(this.pos.x) > WORLD.HALF_X - WORLD.BOUNDS_PADDING ||
-      Math.abs(this.pos.z) > WORLD.HALF_Z - WORLD.BOUNDS_PADDING;
-    if (hitWorld || this.resolveColliders()) this.respawn();
+    // Leaving the arena is handled by the match loop (warning, then death) so
+    // pilots are not silently teleported back without understanding why.
+    if (this.resolveColliders()) this.collided = true;
   }
 
   kill(): void {
@@ -173,12 +187,14 @@ export class Aircraft {
   respawn(): void {
     this.alive = true;
     this.hp = MATCH.MAX_HP;
+    this.collided = false;
     this.group.visible = true;
     this.pos.copy(this.spawnPoints[this.spawnIndex++ % this.spawnPoints.length]);
     _mat.lookAt(this.pos, _center, _worldUp);
     this.baseQuat.setFromRotationMatrix(_mat);
     this.quat.copy(this.baseQuat);
     this.bank = 0;
+    this.manualTarget = 0;
     this.speed = FLIGHT.CRUISE_SPEED;
     this.throttle = 0.5;
     this.boostFuel = 1;
@@ -190,7 +206,7 @@ export class Aircraft {
     this.respawned = true;
   }
 
-  updateCamera(camera: THREE.PerspectiveCamera, dt: number): void {
+  updateCamera(camera: THREE.PerspectiveCamera, dt: number, zoom = false): void {
     _desiredPos.set(CAMERA.OFFSET.x, CAMERA.OFFSET.y, CAMERA.OFFSET.z)
       .applyQuaternion(this.quat)
       .add(this.pos);
@@ -206,7 +222,9 @@ export class Aircraft {
     _step.setFromRotationMatrix(_mat);
     camera.quaternion.slerp(_step, 1 - Math.exp(-CAMERA.ROTATION_LAMBDA * dt));
 
-    const targetFov = this.boosting ? CAMERA.FOV_BOOST : this.braking ? CAMERA.FOV_BRAKE : CAMERA.FOV_CRUISE;
+    const targetFov = zoom
+      ? CAMERA.FOV_ZOOM
+      : this.boosting ? CAMERA.FOV_BOOST : this.braking ? CAMERA.FOV_BRAKE : CAMERA.FOV_CRUISE;
     camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-CAMERA.FOV_LAMBDA * dt));
     camera.updateProjectionMatrix();
   }

@@ -12,9 +12,17 @@ const _roll = new THREE.Quaternion();
 const _rollAxis = new THREE.Vector3(0, 0, -1);
 const _flashColor = new THREE.Color(0xffffff);
 
+// Random-but-unique callsigns so every bot reads as its own pilot.
+const BOT_NAMES = [
+  'ROCKET', 'BOLT', 'COMET', 'NOVA', 'FALCON', 'TIGER',
+  'STORM', 'HAWK', 'SPARROW', 'VIPER', 'ORBIT', 'BLAZE',
+];
+
 /** AI target flying a figure-eight near a floating island. */
 export class TargetDrone implements DamageableTarget {
   readonly id: string;
+  readonly name: string;
+  readonly isBot = true;
   readonly pos = new THREE.Vector3();
   readonly velocity = new THREE.Vector3();
   readonly group: THREE.Group;
@@ -34,6 +42,8 @@ export class TargetDrone implements DamageableTarget {
 
   constructor(scene: THREE.Scene, index: number) {
     this.id = `drone-${index}`;
+    const nameOffset = Math.floor(Math.random() * BOT_NAMES.length);
+    this.name = BOT_NAMES[(nameOffset + index) % BOT_NAMES.length];
     this.visual = buildPlaneMesh(PILOT_COLORS[(index + 2) % PILOT_COLORS.length]);
     this.group = this.visual.group;
     scene.add(this.group);

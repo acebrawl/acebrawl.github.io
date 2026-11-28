@@ -2,6 +2,14 @@
 
 > **Progress log**
 >
+> - **UI / GAMEPLAY REDESIGN — COMPLETE.** Full cartoon-style menu and HUD
+>   overhaul, real Lilita One / Barlow Condensed fonts, two game modes (FFA and
+>   TDM), encrypted single-pilot XP/level vault, hold-Tab leaderboard, right-
+>   mouse zoom, reworked flight/roll and boost balance, accurate cone island
+>   collisions, collision/out-of-bounds deaths with plane-break debris and
+>   respawn shield, enemy nameplates, contrails/speed lines/smoke, damage and
+>   level-up feedback, radar cleanup and world fixes. See `CHANGELOG.md`.
+>
 > - **FINAL POLISH — COMPLETE.** Repo transferred to `acebrawl/acebrawl.github.io`
 >   so the game lives at the root URL `https://acebrawl.github.io/` with no
 >   personal name or path. Short speakable room codes, a lobby browser window,
