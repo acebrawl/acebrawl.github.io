@@ -26,6 +26,11 @@ $env:PATH = "D:\Giochi\AceBrawl\.toolchain\node-v24.22.3-win-x64;" + $env:PATH
 Anyone with the code can join. The host must stay in the match; if the host
 leaves, everyone returns to the lobby. Room codes are unique per host session.
 
+To test with two tabs **on the same browser**, open the second one with
+`?ephemeral=1` appended to the URL (otherwise both tabs share one Trystero
+identity and cannot connect). Real players on different browsers/devices need
+nothing special.
+
 ## Run locally
 
 ```powershell

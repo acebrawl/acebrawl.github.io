@@ -113,7 +113,10 @@ export class PeerNetwork {
     this.roomCode = code;
     // Same-browser tabs share an identity by default; ephemeral IDs let us
     // simulate two real players locally. Real deployments keep stable IDs.
-    const localTest = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    const localTest =
+      location.hostname === 'localhost' ||
+      location.hostname === '127.0.0.1' ||
+      new URLSearchParams(location.search).has('ephemeral');
     const room = joinRoom(
       {
         appId: APP_ID,
