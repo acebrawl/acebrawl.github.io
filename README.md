@@ -5,7 +5,7 @@ TypeScript and Vite. **Multiplayer is peer-to-peer via Trystero/WebRTC — there
 is no game server.** One player hosts a room; the host runs the authoritative
 match logic, validates hits and broadcasts state.
 
-Live: **https://jacopocolangelo.github.io/ace-brawl/**
+Live: **https://acebrawl.github.io/**
 
 ## Hard rule
 

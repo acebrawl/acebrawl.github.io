@@ -2,7 +2,7 @@ import { joinRoom, roles, type MessageAction, type Room, type SharedState, type 
 import { type EntityState, type InputPayload, type MatchStanding, type QuatData, type Vec3Data } from '@ace-brawl/shared';
 import { MatchAuthority } from './MatchAuthority';
 
-const APP_ID = 'ace-brawl.jacopocolangelo.github.io';
+const APP_ID = 'acebrawl.github.io';
 const LOBBY_ROOM = 'ace-brawl-lobby-v1';
 
 // Short, pronounceable codes that survive being read aloud.
