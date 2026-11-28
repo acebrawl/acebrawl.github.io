@@ -1,9 +1,18 @@
-import { joinRoom, roles, type MessageAction, type Room, type SharedState } from 'trystero';
+import { joinRoom, roles, type MessageAction, type Room, type SharedState, type UserState } from 'trystero';
 import { type EntityState, type InputPayload, type MatchStanding, type QuatData, type Vec3Data } from '@ace-brawl/shared';
 import { MatchAuthority } from './MatchAuthority';
 
 const APP_ID = 'ace-brawl.jacopocolangelo.github.io';
-const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const LOBBY_ROOM = 'ace-brawl-lobby-v1';
+
+// Short, pronounceable codes that survive being read aloud.
+const ROOM_WORDS = [
+  'EAGLE', 'TIGER', 'RIVER', 'STORM', 'CLOUD', 'FALCON', 'HAWK', 'WOLF',
+  'LION', 'BEAR', 'COBRA', 'SHARK', 'WHALE', 'ECHO', 'COMET', 'NOVA',
+  'ORBIT', 'ROCKET', 'THUNDER', 'BLAZE', 'EMBER', 'FROST', 'STONE', 'IRON',
+  'GOLD', 'SILVER', 'COPPER', 'MARBLE', 'BAMBOO', 'CEDAR', 'MAPLE', 'OLIVE',
+  'PALM', 'VIOLET', 'INDIGO', 'CRIMSON', 'AZURE', 'AMBER', 'IVORY', 'ONYX',
+];
 
 interface HelloPayload {
   id: string;
@@ -42,6 +51,13 @@ interface MatchEndPayload {
   standings: MatchStanding[];
 }
 
+export interface RoomListing {
+  code: string;
+  roomId: string;
+  hostName: string;
+  players: number;
+}
+
 export interface PeerHandlers {
   onWelcome(id: string, colorIndex: number, isHost: boolean, roomCode: string): void;
   onWorldState(states: EntityState[], hostTime: number, matchRemainingMs: number): void;
@@ -50,27 +66,25 @@ export interface PeerHandlers {
   onMatchStart(): void;
   onHostLeft(): void;
   onError(message: string): void;
+  onLobbyChange(): void;
 }
 
-function makeRoomCode(): string {
-  let code = '';
-  for (let i = 0; i < 4; i++) code += ROOM_ALPHABET[Math.floor(Math.random() * ROOM_ALPHABET.length)];
-  return `ACE-${code}`;
-}
-
-/** Trystero-backed transport. The room creator runs the authoritative match. */
+/** Trystero transport with a public lobby and short, speakable room codes. */
 export class PeerNetwork {
   private room: Room | null = null;
+  private lobby: Room | null = null;
   private authority: MatchAuthority | null = null;
+  private listings: UserState<RoomListing | null> | null = null;
   private readonly handlers: PeerHandlers;
 
   private selfId = '';
   private hostId = '';
-  private roomCode = '';
+  private shortCode = '';
   private isHost = false;
   private clockOffset = 0;
   private clockSamples = 0;
   private disposed = false;
+  private lastLobbyUpdate = 0;
 
   private hello: MessageAction<HelloPayload> | null = null;
   private welcome: MessageAction<WelcomePayload> | null = null;
@@ -90,38 +104,61 @@ export class PeerNetwork {
   }
 
   get code(): string {
-    return this.roomCode;
+    return this.shortCode;
+  }
+
+  private get ephemeral(): boolean {
+    return location.hostname === 'localhost' ||
+      location.hostname === '127.0.0.1' ||
+      new URLSearchParams(location.search).has('ephemeral');
+  }
+
+  /** Joins the public discovery room used for open-match listings. */
+  async initLobby(): Promise<void> {
+    if (this.lobby) return;
+    const lobby = joinRoom({ appId: APP_ID, identity: this.ephemeral ? 'none' : 'local' }, LOBBY_ROOM);
+    this.lobby = lobby;
+    await lobby.ready;
+    this.listings = lobby.makeUserState<RoomListing>('open-rooms', null);
+    this.listings.onChange(() => this.handlers.onLobbyChange());
+    this.handlers.onLobbyChange();
+  }
+
+  getRooms(): { userId: string; listing: RoomListing }[] {
+    const all = this.listings?.getAll() ?? {};
+    return Object.entries(all)
+      .filter(([, value]) => value !== null)
+      .map(([userId, value]) => ({ userId, listing: value as RoomListing }));
   }
 
   async create(name: string): Promise<string> {
-    // With roles() enabled the host's usable invite code is self.roomId,
-    // which includes the admin identity suffix.
-    return this.open(makeRoomCode(), name, true);
+    const used = new Set(this.getRooms().map((room) => room.listing.code));
+    const available = ROOM_WORDS.filter((word) => !used.has(word));
+    const code = available[Math.floor(Math.random() * available.length)] ?? 'ACE1';
+    this.shortCode = code;
+    const fullRoomId = await this.open(code, name, true);
+    await this.listings?.set({ code, roomId: fullRoomId, hostName: name, players: 1 });
+    return code;
   }
 
-  async join(code: string, name: string): Promise<void> {
-    const normalised = code.trim();
-    if (normalised.length < 4 || normalised.length > 120) {
-      this.handlers.onError('That room code looks invalid');
+  async joinCode(code: string, name: string): Promise<void> {
+    const normalised = code.trim().toUpperCase();
+    const match = this.getRooms().find((room) => room.listing.code === normalised);
+    if (!match) {
+      this.handlers.onError('That room is not open right now');
       return;
     }
-    await this.open(normalised, name, false);
+    this.shortCode = normalised;
+    await this.open(match.listing.roomId, name, false);
   }
 
   private async open(code: string, name: string, asHost: boolean): Promise<string> {
     this.disposed = false;
-    this.roomCode = code;
-    // Same-browser tabs share an identity by default; ephemeral IDs let us
-    // simulate two real players locally. Real deployments keep stable IDs.
-    const localTest =
-      location.hostname === 'localhost' ||
-      location.hostname === '127.0.0.1' ||
-      new URLSearchParams(location.search).has('ephemeral');
     const room = joinRoom(
       {
         appId: APP_ID,
         use: [roles(asHost ? { selfAsAdmin: true } : {})],
-        identity: localTest ? 'none' : 'local',
+        identity: this.ephemeral ? 'none' : 'local',
       },
       code,
     );
@@ -132,7 +169,6 @@ export class PeerNetwork {
     const self = await room.getSelf();
     this.selfId = self.userId;
     this.isHost = self.isAdmin;
-    this.roomCode = self.roomId;
 
     this.hello = room.makeAction<HelloPayload>('hello');
     this.welcome = room.makeAction<WelcomePayload>('welcome');
@@ -159,6 +195,15 @@ export class PeerNetwork {
         onWorldState: (players, serverTime, matchRemainingMs) => {
           void this.world?.send({ players, serverTime, matchRemainingMs });
           this.handlers.onWorldState(players, serverTime, matchRemainingMs);
+          if (Date.now() - this.lastLobbyUpdate > 1000) {
+            this.lastLobbyUpdate = Date.now();
+            void this.listings?.set({
+              code: this.shortCode,
+              roomId: self.roomId,
+              hostName: name,
+              players: players.length,
+            });
+          }
         },
         onDeath: (victimId, killerId, victimName, killerName) => {
           const payload = { victimId, killerId, victimName, killerName };
@@ -176,7 +221,7 @@ export class PeerNetwork {
       });
       const colorIndex = this.authority.addPlayer(this.selfId, name);
       this.authority.start();
-      this.handlers.onWelcome(this.selfId, colorIndex, true, this.roomCode);
+      this.handlers.onWelcome(this.selfId, colorIndex, true, this.shortCode);
     } else {
       const knownHost = hostState.get();
       if (knownHost) {
@@ -187,14 +232,11 @@ export class PeerNetwork {
 
     this.welcome.onMessage((payload) => {
       if (payload.id !== this.selfId) return;
-      this.handlers.onWelcome(payload.id, payload.colorIndex, false, this.roomCode);
+      this.handlers.onWelcome(payload.id, payload.colorIndex, false, this.shortCode);
     });
-
     this.updates.onMessage((payload) => {
-      if (!this.isHost) return;
-      this.authority?.updatePlayer(payload.id, payload.state);
+      if (this.isHost) this.authority?.updatePlayer(payload.id, payload.state);
     });
-
     this.hello.onMessage((payload) => {
       if (!this.isHost || !this.authority) return;
       if (!this.authority.hasPlayer(payload.id)) {
@@ -202,7 +244,6 @@ export class PeerNetwork {
         void this.welcome?.send({ id: payload.id, colorIndex }, { target: payload.id });
       }
     });
-
     this.world.onMessage((payload) => {
       if (this.isHost) return;
       const sample = payload.serverTime - Date.now();
@@ -210,25 +251,17 @@ export class PeerNetwork {
       this.clockSamples++;
       this.handlers.onWorldState(payload.players, this.hostTime, payload.matchRemainingMs);
     });
-
     this.claims.onMessage((payload, context) => {
-      if (!this.isHost) return;
-      this.authority?.claimHit(context.userId, payload.targetId, payload.timestamp);
+      if (this.isHost) this.authority?.claimHit(context.userId, payload.targetId, payload.timestamp);
     });
-
     this.deaths.onMessage((payload) => {
-      if (this.isHost) return;
-      this.handlers.onDeath(payload.victimId, payload.killerId, payload.victimName, payload.killerName);
+      if (!this.isHost) this.handlers.onDeath(payload.victimId, payload.killerId, payload.victimName, payload.killerName);
     });
-
     this.matchEnds.onMessage((payload) => {
-      if (this.isHost) return;
-      this.handlers.onMatchEnd(payload.standings);
+      if (!this.isHost) this.handlers.onMatchEnd(payload.standings);
     });
-
     this.matchStarts.onMessage(() => {
-      if (this.isHost) return;
-      this.handlers.onMatchStart();
+      if (!this.isHost) this.handlers.onMatchStart();
     });
 
     room.onUserLeave(({ userId }) => {
@@ -238,9 +271,9 @@ export class PeerNetwork {
         this.handlers.onHostLeft();
       }
     });
-
     room.onError((error) => this.handlers.onError(error.message));
-    return this.roomCode;
+
+    return self.roomId;
   }
 
   sendPlayerUpdate(
@@ -287,7 +320,12 @@ export class PeerNetwork {
     this.disposed = true;
     this.authority?.stop();
     this.authority = null;
+    if (this.isHost) void this.listings?.clear();
     void this.room?.leave();
     this.room = null;
+    this.isHost = false;
+    this.hostId = '';
+    this.clockOffset = 0;
+    this.clockSamples = 0;
   }
 }

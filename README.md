@@ -19,12 +19,15 @@ $env:PATH = "D:\Giochi\AceBrawl\.toolchain\node-v24.22.3-win-x64;" + $env:PATH
 ## Play
 
 1. Open the live URL (or `http://localhost:5173` in development).
-2. Enter a pilot name and press **CREATE ROOM**.
-3. Copy the room code / invite link from the top-left badge and send it to a
-   friend. They paste it into **ROOM CODE** and press **JOIN**.
+2. Enter a pilot name and press **CREATE ROOM**. You get a short, pronounceable
+   code like `INDIGO` — easy to read aloud.
+3. Friends can either pick your room from the **OPEN ROOMS** list on their title
+   screen, or type the code into **ROOM CODE** and press **JOIN**. You can also
+   copy an invite link from the room badge.
 
 Anyone with the code can join. The host must stay in the match; if the host
-leaves, everyone returns to the lobby. Room codes are unique per host session.
+leaves, everyone returns to the lobby and the listing disappears. Codes are
+unique among currently open rooms.
 
 To test with two tabs **on the same browser**, open the second one with
 `?ephemeral=1` appended to the URL (otherwise both tabs share one Trystero

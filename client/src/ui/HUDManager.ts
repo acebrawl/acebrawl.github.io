@@ -41,6 +41,12 @@ export interface StandingEntry {
   deaths: number;
 }
 
+export interface LobbyRoom {
+  code: string;
+  hostName: string;
+  players: number;
+}
+
 const _toTarget = new THREE.Vector3();
 const _predicted = new THREE.Vector3();
 const _intercept = new THREE.Vector3();
@@ -128,6 +134,10 @@ const STYLE = `
   font-size: 13px; letter-spacing: 2px; pointer-events: auto;
 }
 #room-badge button { font: inherit; font-size: 11px; margin-left: 10px; border: 0; background: #4de1e1; color: #06263d; cursor: pointer; padding: 2px 7px; }
+#room-list { margin-top: 16px; max-height: 180px; overflow-y: auto; }
+.lobby-row { display: flex; justify-content: space-between; gap: 20px; padding: 6px 10px; margin-bottom: 4px; background: rgba(255,255,255,.09); cursor: pointer; font-size: 13px; }
+.lobby-row:hover { background: rgba(255,210,77,.28); }
+.lobby-empty { font-size: 12px; opacity: .6; }
 `;
 
 /** Owns every DOM overlay: reticles, meters, match UI, threats and menus. */
@@ -144,6 +154,10 @@ export class HUDManager {
   private readonly scoreboard: HTMLElement;
   private readonly killfeed: HTMLElement;
   private readonly overlay: HTMLElement;
+  private roomList: HTMLElement | null = null;
+  private currentRooms: LobbyRoom[] = [];
+  private nameGetter: () => string = () => 'Pilot';
+  private joinHandler: (name: string, code: string) => void = () => {};
   private readonly threats: HTMLElement[] = [];
   private readonly feedRows: { el: HTMLElement; life: number }[] = [];
   private hitTimer = 0;
@@ -236,6 +250,8 @@ export class HUDManager {
     joinRow.append(codeInput, joinButton);
 
     const name = (): string => nameInput.value.trim().slice(0, 16) || 'Pilot';
+    this.nameGetter = name;
+    this.joinHandler = onJoin;
     createButton.addEventListener('click', () => {
       this.hideOverlay();
       onCreate(name());
@@ -255,9 +271,41 @@ export class HUDManager {
     hint.style.margin = '18px 0 0';
     hint.textContent = 'HOST A MATCH OR ENTER A FRIEND’S CODE';
 
-    card.append(title, tagline, nameRow, joinRow, hint);
+    this.roomList = document.createElement('div');
+    this.roomList.id = 'room-list';
+
+    card.append(title, tagline, nameRow, joinRow, hint, this.roomList);
     this.overlay.appendChild(card);
+    this.renderRooms();
     nameInput.focus();
+  }
+
+  setRooms(rooms: readonly LobbyRoom[]): void {
+    this.currentRooms = [...rooms];
+    this.renderRooms();
+  }
+
+  private renderRooms(): void {
+    if (!this.roomList) return;
+    this.roomList.innerHTML = '';
+    if (this.currentRooms.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'lobby-empty';
+      empty.textContent = 'NO OPEN ROOMS YET — CREATE ONE';
+      this.roomList.appendChild(empty);
+      return;
+    }
+    for (const room of this.currentRooms) {
+      const row = document.createElement('div');
+      row.className = 'lobby-row';
+      const left = document.createElement('span');
+      left.textContent = `${room.code}  ·  ${room.hostName}`;
+      const right = document.createElement('span');
+      right.textContent = `${room.players} PILOT${room.players === 1 ? '' : 'S'}  →`;
+      row.append(left, right);
+      row.addEventListener('click', () => this.joinHandler(this.nameGetter(), room.code));
+      this.roomList.appendChild(row);
+    }
   }
 
   setRoomCode(code: string): void {

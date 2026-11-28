@@ -106,7 +106,7 @@ async function joinRoom(pilotName: string, code: string): Promise<void> {
   name = pilotName;
   beginMatch();
   hud.setRoomCode(code.trim());
-  await peer.join(code, name);
+  await peer.joinCode(code, name);
 }
 
 const peer = new PeerNetwork({
@@ -178,10 +178,22 @@ const peer = new PeerNetwork({
   onError(message) {
     console.error('[Ace Brawl] Peer error:', message);
   },
+  onLobbyChange() {
+    refreshLobby();
+  },
 });
+
+function refreshLobby(): void {
+  hud.setRooms(peer.getRooms().map((room) => ({
+    code: room.listing.code,
+    hostName: room.listing.hostName,
+    players: room.listing.players,
+  })));
+}
 
 const urlCode = new URLSearchParams(location.search).get('room') ?? '';
 hud.showTitle(createRoom, joinRoom, urlCode);
+void peer.initLobby().catch((error: unknown) => console.error('[Ace Brawl] Lobby error:', error));
 
 // Debug handle for development tooling; harmless in production.
 (window as unknown as { __aceBrawl: unknown }).__aceBrawl = {
