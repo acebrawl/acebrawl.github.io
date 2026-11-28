@@ -63,22 +63,17 @@ const STYLE = `
   border: 2px solid rgba(255,255,255,.92); border-radius: 50%;
   box-shadow: 0 0 0 1px rgba(6,38,61,.65), inset 0 0 8px rgba(127,233,255,.3);
 }
-#aim-reticle::before, #aim-reticle::after {
-  content: ''; position: absolute; background: rgba(255,255,255,.92);
-}
+#aim-reticle::before, #aim-reticle::after { content: ''; position: absolute; background: rgba(255,255,255,.92); }
 #aim-reticle::before { left: 50%; top: -9px; width: 2px; height: 8px; margin-left: -1px; }
 #aim-reticle::after { top: 50%; left: -9px; height: 2px; width: 8px; margin-top: -1px; }
 #nose-crosshair {
   position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px;
   border: 1.5px solid rgba(255,120,90,.95); border-radius: 50%;
 }
-#nose-crosshair::before, #nose-crosshair::after {
-  content: ''; position: absolute; background: rgba(255,120,90,.95);
-}
+#nose-crosshair::before, #nose-crosshair::after { content: ''; position: absolute; background: rgba(255,120,90,.95); }
 #nose-crosshair::before { left: 50%; top: -6px; width: 1.5px; height: 5px; }
 #nose-crosshair::after { top: 50%; left: -6px; height: 1.5px; width: 5px; }
 #flight-panel { position: absolute; left: 28px; bottom: 26px; width: 230px; }
-#speed-value { font-weight: 700; }
 #speed-readout { font-size: 34px; font-weight: 700; letter-spacing: 1px; line-height: 1; }
 #speed-readout small { font-size: 12px; font-weight: 400; opacity: .75; letter-spacing: 2px; }
 .meter { height: 8px; margin-top: 9px; background: rgba(4,30,50,.45); border: 1px solid rgba(255,255,255,.28); }
@@ -89,8 +84,7 @@ const STYLE = `
 #hint { position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%); font-size: 11px; letter-spacing: 1.5px; opacity: .62; white-space: nowrap; }
 #lead-pip {
   position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px;
-  border: 2px solid #ffe066; transform: rotate(45deg);
-  box-shadow: 0 0 9px rgba(255,224,102,.8);
+  border: 2px solid #ffe066; transform: rotate(45deg); box-shadow: 0 0 9px rgba(255,224,102,.8);
 }
 #lead-pip::after { content: ''; position: absolute; inset: 4px; background: #ffe066; }
 #hitmarker {
@@ -106,7 +100,6 @@ const STYLE = `
 #scoreboard { position: absolute; top: 74px; left: 50%; transform: translateX(-50%); min-width: 190px; font-size: 12px; }
 .score-row { display: flex; justify-content: space-between; gap: 18px; padding: 2px 8px; background: rgba(6,32,54,.26); margin-bottom: 2px; }
 .score-row.local { background: rgba(255,210,77,.24); }
-.score-row span:last-child { opacity: .85; }
 #killfeed { position: absolute; top: 74px; right: 28px; text-align: right; font-size: 13px; }
 .kill-row { padding: 4px 9px; margin-bottom: 4px; background: rgba(6,32,54,.42); border-right: 2px solid #ff8c42; transition: opacity 400ms linear; }
 .threat {
@@ -114,30 +107,89 @@ const STYLE = `
   border-left: 9px solid transparent; border-right: 9px solid transparent;
   border-bottom: 16px solid #ff5b5b; filter: drop-shadow(0 0 4px rgba(255,60,60,.8));
 }
-#overlay {
-  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-  pointer-events: auto; background: radial-gradient(circle at 50% 45%, rgba(6,40,70,.12), rgba(4,24,44,.72));
-}
-#overlay .card { text-align: center; padding: 38px 52px; background: rgba(5,30,52,.72); border: 1px solid rgba(255,255,255,.22); box-shadow: 0 20px 60px rgba(0,0,0,.35); }
-#overlay h1 { margin: 0 0 4px; font-size: 64px; letter-spacing: 8px; color: #ffe066; text-shadow: 0 5px 0 #b35c2e, 0 10px 26px rgba(0,0,0,.5); }
-#overlay .tagline { margin: 0 0 26px; font-size: 12px; letter-spacing: 5px; opacity: .75; }
-#overlay input { font: inherit; font-size: 16px; padding: 10px 14px; width: 230px; border: 1px solid rgba(255,255,255,.4); background: rgba(255,255,255,.1); color: #fff; outline: none; }
-#overlay button { font: inherit; font-size: 16px; font-weight: 700; letter-spacing: 3px; padding: 10px 26px; margin-left: 8px; border: 0; background: #ff8c42; color: #241203; cursor: pointer; }
-#overlay button:hover { background: #ffd24d; }
-#podium h2 { margin: 0 0 18px; font-size: 34px; letter-spacing: 5px; color: #ffe066; }
-.podium-row { display: flex; justify-content: space-between; gap: 40px; font-size: 15px; padding: 5px 12px; background: rgba(255,255,255,.08); margin-bottom: 4px; }
-.podium-row.mvp { background: rgba(255,210,77,.3); }
-#podium-count { margin-top: 18px; font-size: 13px; letter-spacing: 3px; opacity: .8; }
 #room-badge {
   position: absolute; top: 18px; left: 24px; padding: 6px 12px;
   background: rgba(6,32,54,.42); border: 1px solid rgba(255,255,255,.22);
   font-size: 13px; letter-spacing: 2px; pointer-events: auto;
 }
 #room-badge button { font: inherit; font-size: 11px; margin-left: 10px; border: 0; background: #4de1e1; color: #06263d; cursor: pointer; padding: 2px 7px; }
-#room-list { margin-top: 16px; max-height: 180px; overflow-y: auto; }
-.lobby-row { display: flex; justify-content: space-between; gap: 20px; padding: 6px 10px; margin-bottom: 4px; background: rgba(255,255,255,.09); cursor: pointer; font-size: 13px; }
-.lobby-row:hover { background: rgba(255,210,77,.28); }
-.lobby-empty { font-size: 12px; opacity: .6; }
+
+/* --- Menus --- */
+#overlay {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  pointer-events: auto;
+  background: radial-gradient(circle at 50% 42%, rgba(8,44,74,.3), rgba(3,20,38,.78));
+  backdrop-filter: blur(3px);
+}
+.menu-card, .lobby-window {
+  background: linear-gradient(160deg, rgba(9,42,70,.94), rgba(5,26,46,.96));
+  border: 1px solid rgba(160,220,255,.24); border-radius: 8px;
+  box-shadow: 0 24px 70px rgba(0,0,0,.48), inset 0 1px 0 rgba(255,255,255,.08);
+  padding: 38px 44px; width: 500px; max-width: calc(100vw - 40px);
+}
+.menu-card { text-align: center; }
+.menu-kicker { font-size: 10px; letter-spacing: 6px; color: #7fe9ff; opacity: .85; margin-bottom: 8px; }
+.menu-card h1 {
+  margin: 0; font-size: 50px; letter-spacing: 5px; color: #ffe066;
+  text-shadow: 0 4px 0 #b35c2e, 0 10px 28px rgba(0,0,0,.55);
+}
+.menu-tag { margin: 10px 0 26px; font-size: 11px; letter-spacing: 4px; opacity: .7; }
+.field-label { display: block; text-align: left; font-size: 10px; letter-spacing: 2px; opacity: .65; margin: 0 0 6px 2px; }
+.menu-input {
+  font: inherit; font-size: 15px; padding: 11px 13px; width: 100%;
+  border: 1px solid rgba(160,220,255,.28); border-radius: 4px;
+  background: rgba(255,255,255,.08); color: #fff; outline: none; transition: border-color 120ms, background 120ms;
+}
+.menu-input:focus { border-color: #7fe9ff; background: rgba(127,233,255,.12); }
+.menu-input::placeholder { color: rgba(234,247,255,.42); }
+.menu-actions { display: flex; gap: 8px; margin-top: 10px; }
+.btn {
+  font: inherit; font-size: 13px; font-weight: 700; letter-spacing: 2px;
+  padding: 11px 14px; border: 0; border-radius: 4px; cursor: pointer;
+  transition: transform 100ms, filter 120ms, box-shadow 120ms;
+}
+.btn:hover { transform: translateY(-1px); filter: brightness(1.12); }
+.btn:active { transform: translateY(1px); }
+.btn-primary { flex: 1; background: #ff8c42; color: #241203; box-shadow: 0 4px 0 #a8511f; }
+.btn-secondary { flex: 1; background: rgba(127,233,255,.16); color: #bff3ff; border: 1px solid rgba(127,233,255,.38); }
+.btn-join { background: #4de1e1; color: #06263d; }
+.join-box { margin-top: 22px; padding-top: 20px; border-top: 1px solid rgba(255,255,255,.12); }
+.join-row { display: flex; gap: 8px; }
+.join-row .menu-input { flex: 1; }
+.menu-foot { margin-top: 22px; font-size: 10px; letter-spacing: 1.5px; opacity: .45; line-height: 1.7; }
+
+.lobby-window { padding: 0; overflow: hidden; width: 520px; }
+.window-bar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 13px 18px; background: rgba(127,233,255,.1); border-bottom: 1px solid rgba(160,220,255,.2);
+}
+.window-title { font-size: 13px; font-weight: 700; letter-spacing: 3px; color: #bff3ff; }
+.window-tools { display: flex; gap: 6px; }
+.window-tools button {
+  font: inherit; font-size: 10px; letter-spacing: 1px; padding: 5px 9px; cursor: pointer;
+  border: 1px solid rgba(255,255,255,.3); border-radius: 3px; background: transparent; color: #eaf7ff;
+}
+.window-tools button:hover { background: rgba(255,255,255,.12); }
+.lobby-list { padding: 14px 18px; max-height: 330px; overflow-y: auto; min-height: 120px; }
+.lobby-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  padding: 10px 12px; margin-bottom: 7px; border-radius: 4px;
+  background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.08);
+}
+.lobby-row:hover { background: rgba(255,210,77,.16); border-color: rgba(255,210,77,.4); }
+.lobby-code { font-size: 17px; font-weight: 700; letter-spacing: 3px; color: #ffe066; }
+.lobby-meta { font-size: 11px; opacity: .65; margin-top: 2px; }
+.lobby-join {
+  font: inherit; font-size: 11px; font-weight: 700; letter-spacing: 1px;
+  padding: 7px 12px; border: 0; border-radius: 3px; background: #ff8c42; color: #241203; cursor: pointer;
+}
+.lobby-empty { padding: 34px 0; text-align: center; font-size: 12px; letter-spacing: 2px; opacity: .6; }
+.window-foot { padding: 10px 18px 14px; font-size: 10px; letter-spacing: 1.5px; opacity: .5; text-align: center; }
+
+#podium h2 { margin: 0 0 18px; font-size: 34px; letter-spacing: 5px; color: #ffe066; }
+.podium-row { display: flex; justify-content: space-between; gap: 40px; font-size: 15px; padding: 5px 12px; background: rgba(255,255,255,.08); margin-bottom: 4px; }
+.podium-row.mvp { background: rgba(255,210,77,.3); }
+#podium-count { margin-top: 18px; font-size: 13px; letter-spacing: 3px; opacity: .8; }
 `;
 
 /** Owns every DOM overlay: reticles, meters, match UI, threats and menus. */
@@ -154,13 +206,16 @@ export class HUDManager {
   private readonly scoreboard: HTMLElement;
   private readonly killfeed: HTMLElement;
   private readonly overlay: HTMLElement;
-  private roomList: HTMLElement | null = null;
+  private menuCard: HTMLElement | null = null;
+  private lobbyWindow: HTMLElement | null = null;
+  private lobbyList: HTMLElement | null = null;
+  private browseButton: HTMLButtonElement | null = null;
   private currentRooms: LobbyRoom[] = [];
   private nameGetter: () => string = () => 'Pilot';
   private joinHandler: (name: string, code: string) => void = () => {};
+  private hitTimer = 0;
   private readonly threats: HTMLElement[] = [];
   private readonly feedRows: { el: HTMLElement; life: number }[] = [];
-  private hitTimer = 0;
 
   constructor(container: HTMLElement) {
     const style = document.createElement('style');
@@ -206,6 +261,10 @@ export class HUDManager {
       'MOUSE  AIM   ·   W / S  THROTTLE   ·   A / D  ROLL   ·   SPACE  BOOST   ·   LEFT CLICK  FIRE';
 
     this.overlay = this.make(container, 'div', 'overlay');
+
+    window.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && this.lobbyWindow?.style.display === 'block') this.closeLobby();
+    });
   }
 
   private make(parent: HTMLElement, tag: string, id: string): HTMLElement {
@@ -218,93 +277,169 @@ export class HUDManager {
   showTitle(
     onCreate: (name: string) => void,
     onJoin: (name: string, code: string) => void,
+    onBrowse: () => void,
     initialCode = '',
   ): void {
     this.overlay.innerHTML = '';
     this.overlay.style.display = 'flex';
+
     const card = document.createElement('div');
-    card.className = 'card';
-    const title = document.createElement('h1');
-    title.textContent = 'ACE BRAWL';
-    const tagline = document.createElement('p');
-    tagline.className = 'tagline';
-    tagline.textContent = 'SKY PIRATE DOGFIGHTING · PEER-TO-PEER';
+    card.className = 'menu-card';
+    card.innerHTML = `
+      <div class="menu-kicker">SKY PIRATE DOGFIGHTING</div>
+      <h1>ACE BRAWL</h1>
+      <div class="menu-tag">PEER-TO-PEER · NO SERVER REQUIRED</div>
+    `;
 
-    const nameRow = document.createElement('div');
+    const nameLabel = document.createElement('label');
+    nameLabel.className = 'field-label';
+    nameLabel.textContent = 'PILOT NAME';
     const nameInput = document.createElement('input');
+    nameInput.className = 'menu-input';
     nameInput.maxLength = 16;
-    nameInput.placeholder = 'PILOT NAME';
+    nameInput.placeholder = 'Enter a callsign';
     nameInput.value = `Pilot${Math.floor(1000 + Math.random() * 9000)}`;
-    const createButton = document.createElement('button');
-    createButton.textContent = 'CREATE ROOM';
-    nameRow.append(nameInput, createButton);
 
+    const actions = document.createElement('div');
+    actions.className = 'menu-actions';
+    const createButton = document.createElement('button');
+    createButton.className = 'btn btn-primary';
+    createButton.textContent = 'CREATE ROOM';
+    const browse = document.createElement('button');
+    browse.className = 'btn btn-secondary';
+    browse.textContent = 'BROWSE ROOMS';
+    this.browseButton = browse;
+    actions.append(createButton, browse);
+
+    const joinBox = document.createElement('div');
+    joinBox.className = 'join-box';
+    const joinLabel = document.createElement('label');
+    joinLabel.className = 'field-label';
+    joinLabel.textContent = 'JOIN BY CODE';
     const joinRow = document.createElement('div');
-    joinRow.style.marginTop = '12px';
+    joinRow.className = 'join-row';
     const codeInput = document.createElement('input');
-    codeInput.maxLength = 120;
-    codeInput.placeholder = 'ROOM CODE';
+    codeInput.className = 'menu-input';
+    codeInput.maxLength = 12;
+    codeInput.placeholder = 'e.g. TIGER';
     codeInput.value = initialCode;
     const joinButton = document.createElement('button');
+    joinButton.className = 'btn btn-join';
     joinButton.textContent = 'JOIN';
     joinRow.append(codeInput, joinButton);
+    joinBox.append(joinLabel, joinRow);
+
+    const foot = document.createElement('div');
+    foot.className = 'menu-foot';
+    foot.textContent = 'HOST STAYS IN CONTROL · ROOM CODES ARE EASY TO SAY ALOUD · ESC CLOSES WINDOWS';
+
+    card.append(nameLabel, nameInput, actions, joinBox, foot);
+    this.overlay.appendChild(card);
+    this.menuCard = card;
+
+    this.lobbyWindow = document.createElement('div');
+    this.lobbyWindow.className = 'lobby-window';
+    this.lobbyWindow.style.display = 'none';
+    const bar = document.createElement('div');
+    bar.className = 'window-bar';
+    const barTitle = document.createElement('div');
+    barTitle.className = 'window-title';
+    barTitle.textContent = 'OPEN ROOMS';
+    const tools = document.createElement('div');
+    tools.className = 'window-tools';
+    const refresh = document.createElement('button');
+    refresh.textContent = 'REFRESH';
+    refresh.addEventListener('click', onBrowse);
+    const close = document.createElement('button');
+    close.textContent = 'CLOSE  ✕';
+    close.addEventListener('click', () => this.closeLobby());
+    tools.append(refresh, close);
+    bar.append(barTitle, tools);
+    this.lobbyList = document.createElement('div');
+    this.lobbyList.className = 'lobby-list';
+    const windowFoot = document.createElement('div');
+    windowFoot.className = 'window-foot';
+    windowFoot.textContent = 'ROOMS UPDATE AUTOMATICALLY · PICK ONE TO JOIN';
+    this.lobbyWindow.append(bar, this.lobbyList, windowFoot);
+    this.overlay.appendChild(this.lobbyWindow);
 
     const name = (): string => nameInput.value.trim().slice(0, 16) || 'Pilot';
-    this.nameGetter = name;
-    this.joinHandler = onJoin;
-    createButton.addEventListener('click', () => {
+    const start = (code: string): void => {
       this.hideOverlay();
-      onCreate(name());
-    });
-    joinButton.addEventListener('click', () => {
-      this.hideOverlay();
-      onJoin(name(), codeInput.value);
-    });
-    const onEnter = (event: KeyboardEvent, action: () => void): void => {
-      if (event.key === 'Enter') action();
+      onJoin(name(), code);
     };
-    nameInput.addEventListener('keydown', (event) => onEnter(event, () => createButton.click()));
-    codeInput.addEventListener('keydown', (event) => onEnter(event, () => joinButton.click()));
+    this.nameGetter = name;
+    this.joinHandler = (pilotName, code) => start(code);
 
-    const hint = document.createElement('p');
-    hint.className = 'tagline';
-    hint.style.margin = '18px 0 0';
-    hint.textContent = 'HOST A MATCH OR ENTER A FRIEND’S CODE';
+    createButton.addEventListener('click', () => {
+      const pilot = name();
+      this.hideOverlay();
+      onCreate(pilot);
+    });
+    browse.addEventListener('click', () => {
+      onBrowse();
+      this.openLobby();
+    });
+    joinButton.addEventListener('click', () => start(codeInput.value));
+    nameInput.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') createButton.click();
+    });
+    codeInput.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') joinButton.click();
+    });
 
-    this.roomList = document.createElement('div');
-    this.roomList.id = 'room-list';
-
-    card.append(title, tagline, nameRow, joinRow, hint, this.roomList);
-    this.overlay.appendChild(card);
-    this.renderRooms();
+    this.setRooms(this.currentRooms);
     nameInput.focus();
+  }
+
+  openLobby(): void {
+    if (!this.lobbyWindow) return;
+    if (this.menuCard) this.menuCard.style.display = 'none';
+    this.lobbyWindow.style.display = 'block';
+    this.renderRooms();
+  }
+
+  closeLobby(): void {
+    if (!this.lobbyWindow) return;
+    this.lobbyWindow.style.display = 'none';
+    if (this.menuCard) this.menuCard.style.display = 'block';
   }
 
   setRooms(rooms: readonly LobbyRoom[]): void {
     this.currentRooms = [...rooms];
+    if (this.browseButton) {
+      this.browseButton.textContent = rooms.length ? `BROWSE ROOMS  (${rooms.length})` : 'BROWSE ROOMS';
+    }
     this.renderRooms();
   }
 
   private renderRooms(): void {
-    if (!this.roomList) return;
-    this.roomList.innerHTML = '';
+    if (!this.lobbyList) return;
+    this.lobbyList.innerHTML = '';
     if (this.currentRooms.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'lobby-empty';
-      empty.textContent = 'NO OPEN ROOMS YET — CREATE ONE';
-      this.roomList.appendChild(empty);
+      empty.textContent = 'NO OPEN ROOMS — CREATE ONE AND INVITE A FRIEND';
+      this.lobbyList.appendChild(empty);
       return;
     }
     for (const room of this.currentRooms) {
       const row = document.createElement('div');
       row.className = 'lobby-row';
-      const left = document.createElement('span');
-      left.textContent = `${room.code}  ·  ${room.hostName}`;
-      const right = document.createElement('span');
-      right.textContent = `${room.players} PILOT${room.players === 1 ? '' : 'S'}  →`;
-      row.append(left, right);
-      row.addEventListener('click', () => this.joinHandler(this.nameGetter(), room.code));
-      this.roomList.appendChild(row);
+      const info = document.createElement('div');
+      const code = document.createElement('div');
+      code.className = 'lobby-code';
+      code.textContent = room.code;
+      const meta = document.createElement('div');
+      meta.className = 'lobby-meta';
+      meta.textContent = `HOST ${room.hostName}  ·  ${room.players} PILOT${room.players === 1 ? '' : 'S'}`;
+      info.append(code, meta);
+      const button = document.createElement('button');
+      button.className = 'lobby-join';
+      button.textContent = 'JOIN';
+      button.addEventListener('click', () => this.joinHandler(this.nameGetter(), room.code));
+      row.append(info, button);
+      this.lobbyList.appendChild(row);
     }
   }
 
@@ -325,12 +460,11 @@ export class HUDManager {
     this.overlay.innerHTML = '';
     this.overlay.style.display = 'flex';
     const card = document.createElement('div');
-    card.className = 'card';
+    card.className = 'card menu-card';
     const heading = document.createElement('h2');
     heading.textContent = 'MATCH OVER';
     card.appendChild(heading);
-    const top = standings.slice(0, 5);
-    top.forEach((entry, i) => {
+    standings.slice(0, 5).forEach((entry, i) => {
       const row = document.createElement('div');
       row.className = `podium-row${i === 0 ? ' mvp' : ''}`;
       const left = document.createElement('span');
@@ -355,14 +489,16 @@ export class HUDManager {
   hideOverlay(): void {
     this.overlay.style.display = 'none';
     this.overlay.innerHTML = '';
+    this.menuCard = null;
+    this.lobbyWindow = null;
+    this.lobbyList = null;
+    this.browseButton = null;
   }
 
   updateMatch(remainingMs: number, players: readonly EntityState[], localId: string): void {
     this.timer.style.display = 'block';
     const total = Math.max(0, Math.ceil(remainingMs / 1000));
-    const minutes = Math.floor(total / 60);
-    const seconds = total % 60;
-    this.timer.textContent = `${minutes}:${String(seconds).padStart(2, '0')}`;
+    this.timer.textContent = `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 
     const sorted = [...players].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths).slice(0, 5);
     this.scoreboard.innerHTML = '';
@@ -409,7 +545,6 @@ export class HUDManager {
     const coneCos = Math.cos(THREE.MathUtils.degToRad(WEAPON.LEAD_CONE_DEG));
     let best: LeadTarget | null = null;
     let bestDistance = Infinity;
-
     for (const target of targets) {
       if (!target.alive) continue;
       _toTarget.subVectors(target.pos, shooterPos);
@@ -417,7 +552,6 @@ export class HUDManager {
       if (distance > WEAPON.LEAD_RANGE || distance < 1) continue;
       _toTarget.divideScalar(distance);
       if (forward.dot(_toTarget) < coneCos) continue;
-
       let flightTime = distance / muzzleSpeed;
       for (let i = 0; i < 3; i++) {
         _predicted.copy(target.pos).addScaledVector(target.velocity, flightTime);
@@ -430,17 +564,13 @@ export class HUDManager {
         _intercept.copy(_predicted);
       }
     }
-
-    if (!best) {
-      return { target: null, intercept: null, screen: { x: 0, y: 0, visible: false }, magnet: 0 };
-    }
+    if (!best) return { target: null, intercept: null, screen: { x: 0, y: 0, visible: false }, magnet: 0 };
 
     _project.copy(_intercept).project(camera);
     _leadDir.subVectors(_intercept, shooterPos).normalize();
     const angle = Math.acos(THREE.MathUtils.clamp(forward.dot(_leadDir), -1, 1));
     const magnetCos = Math.cos(THREE.MathUtils.degToRad(WEAPON.MAGNET_CONE_DEG));
     const magnet = forward.dot(_leadDir) >= magnetCos ? 1 - angle / (Math.PI * WEAPON.MAGNET_CONE_DEG / 180) : 0;
-
     return { target: best, intercept: _intercept, screen: { x: _project.x, y: _project.y, visible: _project.z < 1 }, magnet };
   }
 
@@ -452,7 +582,6 @@ export class HUDManager {
     }
   }
 
-  /** Clamps red chevrons to a ring for enemies outside the camera frustum. */
   updateThreats(sources: Iterable<ThreatSource>, camera: THREE.PerspectiveCamera): void {
     for (const el of this.threats) el.style.display = 'none';
     let slot = 0;
@@ -460,7 +589,6 @@ export class HUDManager {
     const h = window.innerHeight;
     const radius = h * 0.35;
     _invQuat.copy(camera.quaternion).invert();
-
     for (const source of sources) {
       if (!source.alive || slot >= this.threats.length) continue;
       _toTarget.subVectors(source.pos, camera.position);
@@ -469,7 +597,6 @@ export class HUDManager {
       _project.copy(source.pos).project(camera);
       const offscreen = _project.z >= 1 || Math.abs(_project.x) > 1 || Math.abs(_project.y) > 1;
       if (!offscreen) continue;
-
       _viewDir.copy(_toTarget).divideScalar(distance).applyQuaternion(_invQuat);
       let dx = _viewDir.x;
       let dy = -_viewDir.y;

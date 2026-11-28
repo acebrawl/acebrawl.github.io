@@ -86,7 +86,7 @@ function lobby(code = ''): void {
   localAlive = true;
   aircraft.respawn();
   vfx.reset();
-  hud.showTitle(createRoom, joinRoom, code);
+  hud.showTitle(createRoom, joinRoom, browseLobby, code);
 }
 
 function beginMatch(): void {
@@ -191,8 +191,13 @@ function refreshLobby(): void {
   })));
 }
 
+function browseLobby(): void {
+  void peer.initLobby().catch((error: unknown) => console.error('[Ace Brawl] Lobby error:', error));
+  refreshLobby();
+}
+
 const urlCode = new URLSearchParams(location.search).get('room') ?? '';
-hud.showTitle(createRoom, joinRoom, urlCode);
+hud.showTitle(createRoom, joinRoom, browseLobby, urlCode);
 void peer.initLobby().catch((error: unknown) => console.error('[Ace Brawl] Lobby error:', error));
 
 // Debug handle for development tooling; harmless in production.
