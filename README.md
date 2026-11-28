@@ -1,65 +1,93 @@
-# Ace Brawl
+<div align="center">
 
-A stylized sky-pirate dogfighting browser game built with vanilla Three.js,
-TypeScript and Vite. **Multiplayer is peer-to-peer via Trystero/WebRTC — there
-is no game server.** One player hosts a room; the host runs the authoritative
-match logic, validates hits and broadcasts state.
+# 🛩️ Ace Brawl
 
-Live: **https://acebrawl.github.io/**
+**A colorful, fast-paced dogfighting game you can play with friends right in your browser.**
 
-## Hard rule
+No download. No account. No server. Just open a link and fly.
 
-**Nothing is installed on `C:`.** Node, npm, dependencies and caches all live
-inside this project folder. See `AGENTS.md`. Use the portable toolchain:
+[**▶ PLAY NOW — acebrawl.github.io**](https://acebrawl.github.io/)
 
-```powershell
-$env:PATH = "D:\Giochi\AceBrawl\.toolchain\node-v24.22.3-win-x64;" + $env:PATH
-```
+</div>
 
-## Play
+---
 
-1. Open the live URL (or `http://localhost:5173` in development).
-2. Enter a pilot name and press **CREATE ROOM**. You get a short, pronounceable
-   code like `INDIGO` — easy to read aloud.
-3. Friends can either pick your room from the **OPEN ROOMS** list on their title
-   screen, or type the code into **ROOM CODE** and press **JOIN**. You can also
-   copy an invite link from the room badge.
+## What is it?
 
-Anyone with the code can join. The host must stay in the match; if the host
-leaves, everyone returns to the lobby and the listing disappears. Codes are
-unique among currently open rooms.
+Ace Brawl is a stylized sky-pirate arcade flight game. You fly a low-poly
+fighter through floating islands and clouds, chase other pilots, lead your shots
+and shoot them out of the sky. Matches are quick, chaotic and made to be fun
+with a couple of friends.
 
-To test with two tabs **on the same browser**, open the second one with
-`?ephemeral=1` appended to the URL (otherwise both tabs share one Trystero
-identity and cannot connect). Real players on different browsers/devices need
-nothing special.
+- **Mouse steering** — move the cursor and your plane banks toward it.
+- **Afterburner** — hold boost for a speed kick, wider trails and a camera FOV punch.
+- **Two reticles** — one shows where you're steering, one shows where your guns point. A yellow diamond marks where to aim.
+- **5-minute free-for-all** — scoreboard, killfeed, explosions and an end-of-match podium.
+- **AI drones** — practice targets fly figure-eights around the islands when you want to sharpen your aim.
 
-## Run locally
+## Play with a friend
 
-```powershell
-npm run dev
-```
+1. Both of you open **[acebrawl.github.io](https://acebrawl.github.io/)**.
+2. Type a pilot name and choose **CREATE ROOM**.
+3. You'll get a short, easy-to-say code like `TIGER` or `INDIGO`.
+4. Your friend can either:
+   - pick your room from **BROWSE ROOMS**, or
+   - type the code into **JOIN BY CODE** and press **JOIN**.
+5. You can also press **COPY LINK** to send a ready-made invite.
 
-Then open `http://localhost:5173` in two tabs. Create a room in one, copy the
-full code from the room badge, and join from the other. On localhost the game
-uses ephemeral peer identities so two tabs count as two players.
+The room code is unique while your room is open, and the lobby updates
+automatically as rooms appear and disappear.
 
-Build verification: `npm run build`.
+> **Good to know:** whoever creates the room is the host. The host's browser
+> runs the match, so they need to stay in the game — if they leave, everyone
+> returns to the lobby. On a different device or browser, nothing special is
+> needed. If you want to test with two tabs in the *same* browser, add
+> `?ephemeral=1` to the second tab's URL.
 
-## Deploying
+## Controls
 
-Pushes to `main` run `.github/workflows/deploy.yml`, which builds with
-`npm ci --include=dev && npm run build` and publishes `client/dist` to GitHub
-Pages. Static hosting only — no server, no database, no monthly fee.
+| Input | Action |
+| --- | --- |
+| **Mouse** | Steer / aim. Your plane banks into the turn. |
+| **W / S** | Throttle up / airbrake. |
+| **A / D** | Roll left / right. |
+| **Space** or **Shift** | Afterburner (uses a regenerating boost meter). |
+| **Left click** | Fire the autocannons. |
+| **Esc** | Close an open lobby window. |
 
-## Structure
+## Tips
 
-- `shared/` — protocol types, tuning constants and hit-validation logic.
-- `client/src/core/` — renderer, input and procedural Web Audio.
-- `client/src/entities/` — arcade flight, drones, pooled tracers, remote planes.
-- `client/src/graphics/` — procedural plane/world generation and VFX.
-- `client/src/network/` — Trystero transport and browser-side host authority.
-- `client/src/ui/` — reticles, lead pip, HUD, threats and match overlays.
+- Watch the **yellow diamond** — it's the lead indicator showing where to shoot a moving target.
+- The **orange circle** is where your guns actually point; the **white circle** is where you're steering. Line them up with the diamond for hits.
+- Short bursts work better than holding the trigger — the guns heat nothing, but spread makes long strings less accurate.
+- Boost is fastest in level flight. Use it to close distance or escape a bad turn.
+- Red arrows at the screen edge point to enemies outside your view.
 
-Simulation logic never instantiates Three.js math objects inside the render
-loop, and all movement uses clamped delta time with exponential smoothing.
+## For developers
+
+The game is a Vite + TypeScript + Three.js client. Multiplayer uses
+[Trystero](https://github.com/dmotz/trystero) over WebRTC: one player hosts the
+room and runs the authoritative match logic in their browser. There is no
+backend server and no database.
+
+- **Repo:** https://github.com/acebrawl/acebrawl.github.io
+- **Live site:** https://acebrawl.github.io/
+- **Local development:** `npm run dev`, then open `http://localhost:5173`
+- **Build check:** `npm run build`
+
+Pushes to `main` automatically build and publish the site to GitHub Pages via
+`.github/workflows/deploy.yml`. Hosting is free and has no cold starts.
+
+Source layout: `client/src/core` (engine, input, audio), `client/src/entities`
+(flight, aircraft, drones, tracers), `client/src/graphics` (world, planes,
+effects), `client/src/network` (Trystero rooms, host authority) and
+`client/src/ui` (menus and HUD). Shared rules and constants live in `shared/`.
+
+### Local toolchain rule
+
+**Nothing is installed on `C:`.** Node, npm and caches stay inside this project
+folder. See [`AGENTS.md`](AGENTS.md) for the details.
+
+---
+
+*Built for fun — fly safe, shoot straight.*

@@ -2,6 +2,12 @@
 
 > **Progress log**
 >
+> - **FINAL POLISH — COMPLETE.** Repo transferred to `acebrawl/acebrawl.github.io`
+>   so the game lives at the root URL `https://acebrawl.github.io/` with no
+>   personal name or path. Short speakable room codes, a lobby browser window,
+>   a redesigned menu and the lobby-join overlay fix were added and verified
+>   live. `README.md` is now player-focused; `AGENTS.md` reflects final setup.
+>
 > - **P2P CONVERSION — COMPLETE.** Render/server removed; Trystero/WebRTC
 >   room transport with browser-side host authority, lobby room codes, invite
 >   links and static GitHub Pages deployment. Two-peer join, hit, death,
@@ -24,11 +30,15 @@
 >
 > - **Phase 1 — COMPLETE.** Scaffold, portable toolchain, procedural world,
 >   low-poly plane, mouse-aim arcade flight, boost/FOV kick, banking, wingtip
->   ribbons and HUD reticles. `npm run build` passes across shared/client/server;
->   browser-verified flight, boost, banking and collision reset.
+>   ribbons and HUD reticles. `npm run build` passed across the workspaces that
+>   existed at the time; browser-verified flight, boost, banking and collision reset.
 >
 > **Environment note:** Node/npm are portable and live only in
 > `D:\Giochi\AceBrawl\.toolchain\`. Never install anything on `C:` (see `AGENTS.md`).
+>
+> **Note:** the architecture and directory blueprint below describe the original
+> planned build. The final implementation is P2P-only — see the progress log and
+> `AGENTS.md` for the current structure.
 
 > **Instructions for AI Agents (OpenCode):**
 >
