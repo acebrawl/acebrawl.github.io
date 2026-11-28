@@ -32,8 +32,14 @@ interface Explosion {
 }
 
 interface Flash {
-  mesh: THREE.Mesh;
+  group: THREE.Group;
+  anchor: THREE.Object3D | null;
+  outer: THREE.MeshBasicMaterial;
+  inner: THREE.MeshBasicMaterial;
+  glow: THREE.MeshBasicMaterial;
   age: number;
+  duration: number;
+  spin: number;
 }
 
 interface Debris {
@@ -51,6 +57,13 @@ interface SmokePuff {
   maxLife: number;
 }
 
+interface MuzzleSmoke {
+  mesh: THREE.Mesh;
+  velocity: THREE.Vector3;
+  life: number;
+  maxLife: number;
+}
+
 // Hot-loop scratch objects. Never allocate inside update().
 const _worldPos = new THREE.Vector3();
 const _viewPos = new THREE.Vector3();
@@ -58,7 +71,22 @@ const _right = new THREE.Vector3();
 const _color = new THREE.Color();
 const _baseColor = new THREE.Color();
 const _sparkColor = new THREE.Color();
-const _flashAxis = new THREE.Vector3(0, 0, 1);
+
+/** Pointed starburst silhouette used for the cartoon muzzle flash. */
+function createStarGeometry(points: number, outerRadius: number, innerRadius: number): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  const total = points * 2;
+  for (let i = 0; i < total; i++) {
+    const radius = i % 2 === 0 ? outerRadius : innerRadius;
+    const angle = (i / total) * Math.PI * 2;
+    const x = Math.cos(angle) * radius;
+    const y = Math.sin(angle) * radius;
+    if (i === 0) shape.moveTo(x, y);
+    else shape.lineTo(x, y);
+  }
+  shape.closePath();
+  return new THREE.ShapeGeometry(shape);
+}
 
 /**
  * Additive wingtip ribbons plus pooled sparks, explosions, muzzle flashes
@@ -94,7 +122,9 @@ export class VFXManager {
   private explosionCursor = 0;
 
   private readonly flashes: Flash[] = [];
-  private readonly flashGeometry: THREE.BufferGeometry;
+  private readonly flashOuterGeometry: THREE.BufferGeometry;
+  private readonly flashInnerGeometry: THREE.BufferGeometry;
+  private readonly flashGlowGeometry: THREE.BufferGeometry;
   private flashCursor = 0;
 
   private readonly debris: Debris[] = [];
@@ -103,6 +133,9 @@ export class VFXManager {
   private readonly smokeGeometry: THREE.BufferGeometry;
   private smokeCursor = 0;
   private smokeEmitTimer = 0;
+  private readonly muzzleSmoke: MuzzleSmoke[] = [];
+  private readonly muzzleSmokeGeometry: THREE.BufferGeometry;
+  private muzzleSmokeCursor = 0;
 
   private shake = 0;
 
@@ -169,22 +202,37 @@ export class VFXManager {
       this.explosions.push({ group, materials, age: 0, duration: 0.6, radius: 8, active: false });
     }
 
-    // --- Muzzle flashes ---
-    this.flashGeometry = new THREE.ConeGeometry(0.4, 1.6, 5);
-    this.geometries.push(this.flashGeometry);
+    // --- Cartoon muzzle flashes: layered star burst + soft additive glow. ---
+    this.flashOuterGeometry = this.trackGeometry(createStarGeometry(8, 1.35, 0.5));
+    this.flashInnerGeometry = this.trackGeometry(createStarGeometry(6, 0.8, 0.34));
+    this.flashGlowGeometry = this.trackGeometry(new THREE.CircleGeometry(1.05, 20));
     for (let i = 0; i < 2; i++) {
-      const material = new THREE.MeshBasicMaterial({
-        color: 0xffe08a,
-        transparent: true,
-        opacity: 0,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
+      const group = new THREE.Group();
+      const glowMat = new THREE.MeshBasicMaterial({
+        color: 0xffb44d, transparent: true, opacity: 0, blending: THREE.AdditiveBlending,
+        depthWrite: false, side: THREE.DoubleSide,
       });
-      this.materials.push(material);
-      const mesh = new THREE.Mesh(this.flashGeometry, material);
-      mesh.visible = false;
-      scene.add(mesh);
-      this.flashes.push({ mesh, age: 0 });
+      const outerMat = new THREE.MeshBasicMaterial({
+        color: 0xff8a2e, transparent: true, opacity: 0, blending: THREE.AdditiveBlending,
+        depthWrite: false, side: THREE.DoubleSide,
+      });
+      const innerMat = new THREE.MeshBasicMaterial({
+        color: 0xfff6cf, transparent: true, opacity: 0, blending: THREE.AdditiveBlending,
+        depthWrite: false, side: THREE.DoubleSide,
+      });
+      this.materials.push(glowMat, outerMat, innerMat);
+      const glow = new THREE.Mesh(this.flashGlowGeometry, glowMat);
+      const outer = new THREE.Mesh(this.flashOuterGeometry, outerMat);
+      const inner = new THREE.Mesh(this.flashInnerGeometry, innerMat);
+      glow.position.z = -0.02;
+      inner.position.z = 0.02;
+      group.add(glow, outer, inner);
+      group.visible = false;
+      scene.add(group);
+      this.flashes.push({
+        group, anchor: null, glow: glowMat, outer: outerMat, inner: innerMat,
+        age: 0, duration: 0.1, spin: 0,
+      });
     }
 
     // --- Plane-break debris ---
@@ -219,6 +267,20 @@ export class VFXManager {
       mesh.visible = false;
       scene.add(mesh);
       this.smoke.push({ mesh, velocity: new THREE.Vector3(), life: 0, maxLife: 1 });
+    }
+
+    // --- Short-lived muzzle smoke left in the world behind each shot. ---
+    this.muzzleSmokeGeometry = new THREE.IcosahedronGeometry(1, 0);
+    this.geometries.push(this.muzzleSmokeGeometry);
+    for (let i = 0; i < 14; i++) {
+      const material = new THREE.MeshBasicMaterial({
+        color: 0xe6edf2, transparent: true, opacity: 0, depthWrite: false,
+      });
+      this.materials.push(material);
+      const mesh = new THREE.Mesh(this.muzzleSmokeGeometry, material);
+      mesh.visible = false;
+      scene.add(mesh);
+      this.muzzleSmoke.push({ mesh, velocity: new THREE.Vector3(), life: 0, maxLife: 1 });
     }
   }
 
@@ -277,7 +339,8 @@ export class VFXManager {
     this.updateSpeedLines(dt, camera, boosting);
     this.updateSparks(dt);
     this.updateExplosions(dt);
-    this.updateFlashes(dt);
+    this.updateFlashes(dt, camera);
+    this.updateMuzzleSmoke(dt);
     this.updateDebris(dt);
   }
 
@@ -331,6 +394,11 @@ export class VFXManager {
       const t = piece.life / piece.maxLife;
       (piece.mesh.material as THREE.MeshStandardMaterial).opacity = Math.min(1, t * 2);
     }
+  }
+
+  private trackGeometry<T extends THREE.BufferGeometry>(geometry: T): T {
+    this.geometries.push(geometry);
+    return geometry;
   }
 
   private resetSpeedLine(index: number): void {
@@ -475,17 +543,40 @@ export class VFXManager {
     }
   }
 
-  private updateFlashes(dt: number): void {
+  private updateFlashes(dt: number, camera: THREE.PerspectiveCamera): void {
     for (const flash of this.flashes) {
-      if (!flash.mesh.visible) continue;
+      if (!flash.group.visible) continue;
       flash.age -= dt;
       if (flash.age <= 0) {
-        flash.mesh.visible = false;
+        flash.group.visible = false;
         continue;
       }
-      const material = flash.mesh.material as THREE.MeshBasicMaterial;
-      material.opacity = Math.max(0, flash.age / 0.07) * 0.9;
-      flash.mesh.scale.setScalar(1 + (1 - flash.age / 0.07) * 1.6);
+      const t = 1 - flash.age / flash.duration; // 0 -> 1 over the flash life
+      if (flash.anchor) {
+        flash.anchor.updateWorldMatrix(true, false);
+        flash.group.position.setFromMatrixPosition(flash.anchor.matrixWorld);
+      }
+      flash.group.quaternion.copy(camera.quaternion);
+      flash.group.rotateZ(flash.spin * t);
+      flash.group.scale.setScalar((0.6 + t * 1.15) * 0.35);
+      flash.glow.opacity = 0.42 * (1 - t);
+      flash.outer.opacity = 0.9 * (1 - t) * (1 - t);
+      flash.inner.opacity = Math.max(0, 1 - t * 1.4);
+    }
+  }
+
+  private updateMuzzleSmoke(dt: number): void {
+    for (const puff of this.muzzleSmoke) {
+      if (puff.life <= 0) continue;
+      puff.life -= dt;
+      if (puff.life <= 0) {
+        puff.mesh.visible = false;
+        continue;
+      }
+      puff.mesh.position.addScaledVector(puff.velocity, dt);
+      const t = puff.life / puff.maxLife;
+      puff.mesh.scale.setScalar(0.18 + (1 - t) * 0.5);
+      (puff.mesh.material as THREE.MeshBasicMaterial).opacity = t * 0.28;
     }
   }
 
@@ -556,15 +647,33 @@ export class VFXManager {
     this.addShake(1.1);
   }
 
-  flashMuzzle(pos: THREE.Vector3, direction: THREE.Vector3): void {
+  flashMuzzle(anchor: THREE.Object3D, direction: THREE.Vector3): void {
     const flash = this.flashes[this.flashCursor];
     this.flashCursor = (this.flashCursor + 1) % this.flashes.length;
-    flash.age = 0.07;
-    flash.mesh.visible = true;
-    flash.mesh.position.copy(pos);
-    flash.mesh.quaternion.setFromUnitVectors(_flashAxis, direction);
-    flash.mesh.scale.setScalar(1);
-    (flash.mesh.material as THREE.MeshBasicMaterial).opacity = 0.9;
+    flash.anchor = anchor;
+    flash.age = flash.duration;
+    flash.spin = (Math.random() * 2 - 1) * 0.7;
+    flash.group.visible = true;
+    anchor.updateWorldMatrix(true, false);
+    flash.group.position.setFromMatrixPosition(anchor.matrixWorld);
+    flash.group.scale.setScalar(0.21);
+    flash.glow.opacity = 0.42;
+    flash.outer.opacity = 0.9;
+    flash.inner.opacity = 1;
+
+    // A wisp of smoke is emitted at the muzzle and stays where the shot happened.
+    const puff = this.muzzleSmoke[this.muzzleSmokeCursor];
+    this.muzzleSmokeCursor = (this.muzzleSmokeCursor + 1) % this.muzzleSmoke.length;
+    puff.mesh.visible = true;
+    puff.mesh.position.copy(flash.group.position);
+    puff.velocity.copy(direction).multiplyScalar(-4);
+    puff.velocity.x += (Math.random() * 2 - 1) * 2;
+    puff.velocity.y += 2 + Math.random() * 2;
+    puff.velocity.z += (Math.random() * 2 - 1) * 2;
+    puff.maxLife = 0.45 + Math.random() * 0.25;
+    puff.life = puff.maxLife;
+    puff.mesh.scale.setScalar(0.18);
+    (puff.mesh.material as THREE.MeshBasicMaterial).opacity = 0.28;
   }
 
   addShake(amount: number): void {
@@ -623,6 +732,15 @@ export class VFXManager {
       piece.mesh.visible = false;
     }
     for (const puff of this.smoke) {
+      puff.life = 0;
+      puff.mesh.visible = false;
+    }
+    for (const flash of this.flashes) {
+      flash.age = 0;
+      flash.group.visible = false;
+      flash.anchor = null;
+    }
+    for (const puff of this.muzzleSmoke) {
       puff.life = 0;
       puff.mesh.visible = false;
     }

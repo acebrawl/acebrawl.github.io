@@ -25,6 +25,7 @@ const _muzzle = new THREE.Vector3();
 /** Mouse-aim arcade flight simulation, fully independent of rendering. */
 export class Aircraft {
   readonly group: THREE.Group;
+  readonly muzzles: readonly THREE.Object3D[];
   readonly pos = new THREE.Vector3();
   readonly quat = new THREE.Quaternion();
   readonly velocity = new THREE.Vector3();
@@ -54,6 +55,7 @@ export class Aircraft {
     this.colliders = colliders;
     this.visual = buildPlaneMesh(color);
     this.group = this.visual.group;
+    this.muzzles = this.visual.muzzles;
     scene.add(this.group);
 
     for (let i = 0; i < 8; i++) {
@@ -168,9 +170,8 @@ export class Aircraft {
   }
 
   private resolveCollisions(): void {
-    // Leaving the arena is handled by the match loop (warning, then death) so
-    // pilots are not silently teleported back without understanding why.
-    if (this.resolveColliders()) this.collided = true;
+    // Hitting the sea is an immediate crash; sky/horizontal limits still warn.
+    if (this.pos.y <= WORLD.WATER_Y + 2 || this.resolveColliders()) this.collided = true;
   }
 
   kill(): void {

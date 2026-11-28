@@ -79,6 +79,12 @@ systems that were added on top of the existing authoritative model.
 - Water plane enlarged beyond the camera far plane so its square edge is hidden.
 - Decorative lighthouse added to the island nearest the arena centre.
 
+## Audio
+
+- The engine uses one locally bundled **CC0 Freesound** loop; all other effects
+  are the original procedural Web Audio synthesis. The engine fades out in
+  menus, on death and after the match.
+
 ## Documentation & delivery
 
 - README rewritten for players and developers, reflecting the current feature

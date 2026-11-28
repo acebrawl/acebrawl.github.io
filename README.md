@@ -91,6 +91,13 @@ during a match and only committed when the match ends, so quitting early loses
 it. The account panel lets you rename your pilot, reset progress, or delete the
 account. Other players see your callsign and level in the room and leaderboard.
 
+## Audio credits
+
+The engine uses a CC0 retro engine loop from
+[Freesound](https://freesound.org/), bundled locally. All other sound effects
+are generated procedurally with the Web Audio API. Engine volume follows flight
+state; no audio plays in the menu or while dead.
+
 ## For developers
 
 Vite + TypeScript + Three.js client. Multiplayer uses

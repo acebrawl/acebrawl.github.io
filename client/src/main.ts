@@ -340,13 +340,20 @@ const peer = new PeerNetwork({
   onDeath(victimId, killerId, victimName, killerName) {
     if (victimId === localId) return; // handled from authoritative WORLD_STATE
     const victim = remotes.get(victimId);
-    if (!victim) return;
-    vfx.spawnExplosion(victim.pos, PILOT_COLORS[victim.colorIndex % PILOT_COLORS.length], 9);
-    sound.explosion();
-    victim.group.visible = false;
+    if (victim) {
+      vfx.spawnExplosion(victim.pos, PILOT_COLORS[victim.colorIndex % PILOT_COLORS.length], 9);
+      victim.group.visible = false;
+    }
     const killer = remotes.get(killerId ?? '');
     const byLocal = killerId === localId;
-    hud.addKill(killerName ?? killer?.name ?? 'Unknown', victimName, killer?.team, byLocal);
+    if (victim) {
+      const distance = aircraft.pos.distanceTo(victim.pos);
+      sound.explosion(byLocal
+        ? Math.max(0.2, 1 - distance / 700)
+        : Math.max(0, 1 - distance / 380));
+    }
+    const attacker = killerName ?? killer?.name ?? (byLocal ? name : 'Unknown');
+    hud.addKill(attacker, victimName || 'Unknown', killer?.team, byLocal);
     if (byLocal) {
       hud.showKillBanner('ENEMY DOWN', `+${XP_PER_PLAYER_KILL} XP`);
       hud.awardKill(false);
@@ -414,6 +421,7 @@ engine.renderer.setAnimationLoop(() => {
   const now = performance.now();
   const dt = Math.min((now - last) / 1000, 0.05);
   last = now;
+  world.update(dt);
 
   if (!gameStarted) {
     orbitTime += dt;
@@ -455,13 +463,14 @@ engine.renderer.setAnimationLoop(() => {
     }
   }
   // Approaching or leaving the arena: warn, point home, then kill after 5s out.
+  // Sea contact is handled immediately by Aircraft.resolveCollisions().
   const p = aircraft.pos;
   const outside = localAlive && (
-    p.y < WORLD.WATER_Y || p.y > WORLD.CEILING_Y ||
+    p.y > WORLD.CEILING_Y ||
     Math.abs(p.x) > WORLD.HALF_X || Math.abs(p.z) > WORLD.HALF_Z
   );
   const nearBounds = localAlive && (
-    p.y < WORLD.WATER_Y + BOUNDS_WARNING_MARGIN || p.y > WORLD.CEILING_Y - BOUNDS_WARNING_MARGIN ||
+    p.y > WORLD.CEILING_Y - BOUNDS_WARNING_MARGIN ||
     Math.abs(p.x) > WORLD.HALF_X - BOUNDS_WARNING_MARGIN || Math.abs(p.z) > WORLD.HALF_Z - BOUNDS_WARNING_MARGIN
   );
   if (outside) outOfBoundsTime += dt;
@@ -547,9 +556,10 @@ engine.renderer.setAnimationLoop(() => {
     }
 
     aircraft.getMuzzlePosition(muzzleIndex, _muzzle);
+    const muzzleAnchor = aircraft.muzzles[muzzleIndex];
     muzzleIndex ^= 1;
     projectiles.fire(_muzzle, _shotDir);
-    vfx.flashMuzzle(_muzzle, _shotDir);
+    vfx.flashMuzzle(muzzleAnchor, _shotDir);
     sound.shoot();
     vfx.addShake(0.02);
   }
@@ -623,7 +633,8 @@ engine.renderer.setAnimationLoop(() => {
   hud.updateMatch(matchRemainingMs, latestPlayers, localId);
   hud.updateThreats(remotes.values(), engine.camera);
   if (matchEnded) hud.updatePodiumCountdown(podiumEndAt - Date.now());
-  sound.update(aircraft.speed, aircraft.throttle, aircraft.boosting && localAlive);
+  const soundActive = gameStarted && localAlive && !matchEnded;
+  sound.update(soundActive, aircraft.speed, aircraft.throttle, aircraft.boosting && localAlive);
 
   _camSaved.copy(engine.camera.position);
   _camQuatSaved.copy(engine.camera.quaternion);

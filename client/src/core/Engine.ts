@@ -29,7 +29,8 @@ export class Engine {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.15;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // PCFSoft was removed in recent Three.js; PCF gives stable, predictable shadows.
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     container.appendChild(this.renderer.domElement);
 
     this.scene.fog = new THREE.FogExp2(PALETTE.skyHorizon, 0.00042);
@@ -37,17 +38,18 @@ export class Engine {
     const hemi = new THREE.HemisphereLight(PALETTE.hemiSky, PALETTE.hemiGround, 0.8);
     this.scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight(PALETTE.sun, 2.1);
-    sun.position.set(600, 900, 400);
+    const sun = new THREE.DirectionalLight(PALETTE.sun, 2.25);
+    sun.position.set(PALETTE.sunDir.x, PALETTE.sunDir.y, PALETTE.sunDir.z);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.camera.near = 100;
-    sun.shadow.camera.far = 3000;
-    sun.shadow.camera.left = -1200;
-    sun.shadow.camera.right = 1200;
-    sun.shadow.camera.top = 1200;
-    sun.shadow.camera.bottom = -1200;
-    sun.shadow.bias = -0.0004;
+    sun.shadow.mapSize.set(4096, 4096);
+    sun.shadow.camera.near = 200;
+    sun.shadow.camera.far = 2600;
+    sun.shadow.camera.left = -1050;
+    sun.shadow.camera.right = 1050;
+    sun.shadow.camera.top = 1050;
+    sun.shadow.camera.bottom = -1050;
+    sun.shadow.bias = -0.0001;
+    sun.shadow.normalBias = 0.015;
     this.scene.add(sun);
     this.scene.add(sun.target);
 

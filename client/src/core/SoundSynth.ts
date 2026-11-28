@@ -1,10 +1,9 @@
-/** Fully procedural Web Audio: no external audio assets. */
+/** Fully procedural Web Audio effects, with one bundled CC0 engine loop. */
 export class SoundSynth {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
-  private engineOsc: OscillatorNode | null = null;
+  private engineSource: AudioBufferSourceNode | null = null;
   private engineGain: GainNode | null = null;
-  private engineFilter: BiquadFilterNode | null = null;
   private noise: AudioBuffer | null = null;
 
   async init(): Promise<void> {
@@ -25,28 +24,36 @@ export class SoundSynth {
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
     this.noise = buffer;
 
-    // Engine: detuned saw pair through a low-pass filter.
-    this.engineOsc = ctx.createOscillator();
-    this.engineOsc.type = 'sawtooth';
-    this.engineOsc.frequency.value = 90;
-    this.engineFilter = ctx.createBiquadFilter();
-    this.engineFilter.type = 'lowpass';
-    this.engineFilter.frequency.value = 420;
-    this.engineFilter.Q.value = 1.2;
-    this.engineGain = ctx.createGain();
-    this.engineGain.gain.value = 0.06;
-    this.engineOsc.connect(this.engineFilter).connect(this.engineGain).connect(this.master);
-    this.engineOsc.start();
+    // Engine uses the bundled CC0 sample instead of a synthetic oscillator.
+    try {
+      const response = await fetch(`${import.meta.env.BASE_URL}sounds/engine.mp3`);
+      if (response.ok) {
+        const decoded = await ctx.decodeAudioData(await response.arrayBuffer());
+        this.engineSource = ctx.createBufferSource();
+        this.engineSource.buffer = decoded;
+        this.engineSource.loop = true;
+        this.engineGain = ctx.createGain();
+        this.engineGain.gain.value = 0;
+        this.engineSource.connect(this.engineGain).connect(this.master);
+        this.engineSource.playbackRate.value = 1;
+        this.engineSource.start();
+      }
+    } catch {
+      // Unavailable sample simply leaves the engine silent.
+    }
 
     if (ctx.state === 'suspended') await ctx.resume();
   }
 
-  update(speed: number, throttle: number, boosting: boolean): void {
-    if (!this.ctx || !this.engineOsc || !this.engineFilter || !this.engineGain) return;
+  update(active: boolean, speed: number, throttle: number, boosting: boolean): void {
+    if (!this.ctx || !this.engineSource || !this.engineGain) return;
     const t = this.ctx.currentTime;
-    this.engineOsc.frequency.setTargetAtTime(62 + speed * 0.52 + throttle * 34, t, 0.08);
-    this.engineFilter.frequency.setTargetAtTime(280 + speed * 3.4 + (boosting ? 900 : 0), t, 0.08);
-    this.engineGain.gain.setTargetAtTime(0.045 + throttle * 0.05 + (boosting ? 0.05 : 0), t, 0.1);
+    this.engineSource.playbackRate.setTargetAtTime(
+      0.92 + speed * 0.0009 + throttle * 0.05 + (boosting ? 0.05 : 0), t, 0.12,
+    );
+    this.engineGain.gain.setTargetAtTime(
+      active ? 0.09 + throttle * 0.035 + (boosting ? 0.035 : 0) : 0, t, 0.12,
+    );
   }
 
   private noiseBurst(duration: number, frequency: number, type: BiquadFilterType, gain: number): void {
@@ -91,18 +98,24 @@ export class SoundSynth {
     this.tone(1450, 0.055, 0.16, 900);
   }
 
-  explosion(): void {
-    this.noiseBurst(0.65, 700, 'lowpass', 0.5);
-    this.tone(85, 0.55, 0.42, 32);
+  explosion(volume = 1): void {
+    const v = Math.max(0, Math.min(1, volume));
+    if (v <= 0) return;
+    this.noiseBurst(0.65, 700, 'lowpass', 0.5 * v);
+    this.tone(85, 0.55, 0.42 * v, 32);
   }
 
   dispose(): void {
+    try {
+      this.engineSource?.stop();
+    } catch {
+      // Source may already have stopped.
+    }
     void this.ctx?.close();
     this.ctx = null;
     this.master = null;
-    this.engineOsc = null;
+    this.engineSource = null;
     this.engineGain = null;
-    this.engineFilter = null;
     this.noise = null;
   }
 }
