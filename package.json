@@ -1,0 +1,21 @@
+{
+  "name": "ace-brawl",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "shared",
+    "client",
+    "server"
+  ],
+  "scripts": {
+    "build": "npm run build -w @ace-brawl/shared && npm run build -w @ace-brawl/client && npm run build -w @ace-brawl/server",
+    "dev": "npm run build -w @ace-brawl/shared && npm run dev -w @ace-brawl/client",
+    "dev:client": "npm run dev -w @ace-brawl/client",
+    "dev:server": "npm run dev -w @ace-brawl/server",
+    "start": "npm run start -w @ace-brawl/server"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  }
+}
