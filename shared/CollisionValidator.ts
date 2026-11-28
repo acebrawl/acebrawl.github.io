@@ -1,4 +1,5 @@
-import { WEAPON, type EntityState } from '@ace-brawl/shared';
+import { WEAPON } from './constants.js';
+import type { EntityState } from './types.js';
 
 export interface HitClaim {
   targetId: string;
@@ -10,7 +11,7 @@ export interface ValidationResult {
   reason?: string;
 }
 
-/** Server-side plausibility checks for client-reported hits. */
+/** Plausibility checks for hit claims, run by the peer acting as host. */
 export function validateHitClaim(
   claim: HitClaim,
   shooter: EntityState,
@@ -24,17 +25,10 @@ export function validateHitClaim(
   const dx = shooter.pos.x - target.pos.x;
   const dy = shooter.pos.y - target.pos.y;
   const dz = shooter.pos.z - target.pos.z;
-  const distanceSq = dx * dx + dy * dy + dz * dz;
-  if (distanceSq > WEAPON.HIT_VALIDATION_RANGE * WEAPON.HIT_VALIDATION_RANGE) {
+  if (dx * dx + dy * dy + dz * dz > WEAPON.HIT_VALIDATION_RANGE ** 2) {
     return { valid: false, reason: 'out-of-range' };
   }
-
-  const age = Math.abs(now - claim.timestamp);
-  if (age > 2000) return { valid: false, reason: 'stale-timestamp' };
-
-  if (now - lastClaimAt < WEAPON.HIT_CLAIM_MIN_INTERVAL_MS) {
-    return { valid: false, reason: 'fire-rate' };
-  }
-
+  if (Math.abs(now - claim.timestamp) > 2000) return { valid: false, reason: 'stale-timestamp' };
+  if (now - lastClaimAt < WEAPON.HIT_CLAIM_MIN_INTERVAL_MS) return { valid: false, reason: 'fire-rate' };
   return { valid: true };
 }

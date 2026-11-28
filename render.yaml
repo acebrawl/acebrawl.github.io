@@ -1,8 +1,0 @@
-services:
-  - type: web
-    name: ace-brawl
-    runtime: node
-    plan: free
-    buildCommand: npm ci --include=dev && npm run build
-    startCommand: npm run start
-    healthCheckPath: /health

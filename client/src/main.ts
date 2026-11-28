@@ -9,7 +9,7 @@ import { RemoteAircraft } from './entities/RemoteAircraft';
 import { TargetDrone } from './entities/TargetDrone';
 import { WorldBuilder } from './graphics/WorldBuilder';
 import { VFXManager } from './graphics/VFXManager';
-import { NetworkClient } from './network/NetworkClient';
+import { PeerNetwork } from './network/PeerNetwork';
 import { HUDManager } from './ui/HUDManager';
 
 const app = document.getElementById('app');
@@ -25,7 +25,6 @@ const drones = Array.from({ length: 8 }, (_, i) => new TargetDrone(engine.scene,
 const input = new InputManager(engine.renderer.domElement);
 const sound = new SoundSynth();
 const hud = new HUDManager(hudRoot);
-const network = new NetworkClient();
 const remotes = new Map<string, RemoteAircraft>();
 const combatTargets: DamageableTarget[] = [];
 
@@ -34,7 +33,6 @@ let localId = '';
 let localColor = 1;
 let localHp: number = MATCH.MAX_HP;
 let localAlive = true;
-let latestServerTime = Date.now();
 let gameStarted = false;
 let orbitTime = 0;
 let matchRemainingMs = MATCH.DURATION_MS;
@@ -75,23 +73,54 @@ function snapCamera(): void {
 }
 snapCamera();
 
-function startGame(pilotName: string): void {
+function clearRemotes(): void {
+  for (const remote of remotes.values()) remote.dispose();
+  remotes.clear();
+}
+
+function lobby(code = ''): void {
+  peer.dispose();
+  clearRemotes();
+  gameStarted = false;
+  matchEnded = false;
+  localAlive = true;
+  aircraft.respawn();
+  vfx.reset();
+  hud.showTitle(createRoom, joinRoom, code);
+}
+
+function beginMatch(): void {
   gameStarted = true;
-  name = pilotName;
   snapCamera();
-  const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  network.connect(`${protocol}//${location.host}/ws`, pilotName, {
-  onWelcome(message) {
-    localId = message.id;
-    localColor = message.colorIndex;
-    aircraft.setColor(PILOT_COLORS[localColor % PILOT_COLORS.length]);
+}
+
+async function createRoom(pilotName: string): Promise<void> {
+  name = pilotName;
+  beginMatch();
+  const code = await peer.create(name);
+  hud.setRoomCode(code);
+  history.replaceState(null, '', `${location.pathname}?room=${encodeURIComponent(code)}`);
+}
+
+async function joinRoom(pilotName: string, code: string): Promise<void> {
+  name = pilotName;
+  beginMatch();
+  hud.setRoomCode(code.trim());
+  await peer.join(code, name);
+}
+
+const peer = new PeerNetwork({
+  onWelcome(id, colorIndex, _isHost, code) {
+    localId = id;
+    localColor = colorIndex;
+    aircraft.setColor(PILOT_COLORS[colorIndex % PILOT_COLORS.length]);
+    hud.setRoomCode(code);
   },
-  onWorldState(message) {
-    latestServerTime = message.serverTime;
-    latestPlayers = message.players;
-    matchRemainingMs = message.matchRemainingMs;
+  onWorldState(players, hostTime, remainingMs) {
+    matchRemainingMs = remainingMs;
+    latestPlayers = players;
     const seen = new Set<string>();
-    for (const state of message.players) {
+    for (const state of players) {
       seen.add(state.id);
       if (state.id === localId) {
         localHp = state.hp;
@@ -114,7 +143,7 @@ function startGame(pilotName: string): void {
         remote = new RemoteAircraft(engine.scene, vfx, state);
         remotes.set(state.id, remote);
       }
-      remote.applyState(state, message.serverTime);
+      remote.applyState(state, hostTime);
     }
     for (const [id, remote] of remotes) {
       if (seen.has(id)) continue;
@@ -122,30 +151,20 @@ function startGame(pilotName: string): void {
       remotes.delete(id);
     }
   },
-  onPlayerDied(message) {
-    if (message.victimId === localId) return; // handled from authoritative WORLD_STATE
-    const victim = remotes.get(message.victimId);
+  onDeath(victimId, killerId, victimName, killerName) {
+    if (victimId === localId) return; // handled from authoritative WORLD_STATE
+    const victim = remotes.get(victimId);
     if (!victim) return;
     vfx.spawnExplosion(victim.pos, PILOT_COLORS[victim.colorIndex % PILOT_COLORS.length], 9);
     sound.explosion();
     victim.group.visible = false;
-    const killer = remotes.get(message.killerId ?? '');
-    hud.addKill(message.killerName ?? killer?.name ?? 'Unknown', message.victimName);
+    const killer = remotes.get(killerId ?? '');
+    hud.addKill(killerName ?? killer?.name ?? 'Unknown', victimName);
   },
-  onPlayerLeft(message) {
-    const remote = remotes.get(message.id);
-    if (remote) {
-      remote.dispose();
-      remotes.delete(message.id);
-    }
-  },
-  onHitAck(message) {
-    if (message.confirmed) hud.showHitmarker();
-  },
-  onMatchEnd(message) {
+  onMatchEnd(standings) {
     matchEnded = true;
     podiumEndAt = Date.now() + MATCH.PODIUM_MS;
-    hud.showPodium(message.standings, MATCH.PODIUM_MS);
+    hud.showPodium(standings, MATCH.PODIUM_MS);
     sound.explosion();
   },
   onMatchStart() {
@@ -153,14 +172,20 @@ function startGame(pilotName: string): void {
     hud.hideOverlay();
     for (const drone of drones) drone.respawnForMatch();
   },
-  });
-}
+  onHostLeft() {
+    lobby();
+  },
+  onError(message) {
+    console.error('[Ace Brawl] Peer error:', message);
+  },
+});
 
-hud.showTitle(startGame);
+const urlCode = new URLSearchParams(location.search).get('room') ?? '';
+hud.showTitle(createRoom, joinRoom, urlCode);
 
 // Debug handle for development tooling; harmless in production.
 (window as unknown as { __aceBrawl: unknown }).__aceBrawl = {
-  engine, world, aircraft, vfx, projectiles, drones, remotes, input, hud, sound, network,
+  engine, world, aircraft, vfx, projectiles, drones, remotes, input, hud, sound, peer,
   get localId() { return localId; },
   get localHp() { return localHp; },
 };
@@ -205,7 +230,7 @@ engine.renderer.setAnimationLoop(() => {
   }
 
   for (const drone of drones) drone.update(dt);
-  const renderTime = latestServerTime - 100;
+  const renderTime = peer.hostTime - 100;
   for (const remote of remotes.values()) remote.update(renderTime, dt);
 
   combatTargets.length = 0;
@@ -245,7 +270,7 @@ engine.renderer.setAnimationLoop(() => {
     sound.hit();
     vfx.spawnSparks(hit.point, 0xffd27a, 12);
     if (hit.target instanceof RemoteAircraft) {
-      network.sendHitClaim(hit.target.id);
+      peer.sendHitClaim(hit.target.id);
     } else if (hit.killed) {
       sound.explosion();
       vfx.spawnExplosion(hit.point, PILOT_COLORS[3], 10);
@@ -255,7 +280,7 @@ engine.renderer.setAnimationLoop(() => {
   netAccumulator += dt;
   if (netAccumulator >= 0.05 && localId) {
     netAccumulator = 0;
-    network.sendPlayerUpdate(
+    peer.sendPlayerUpdate(
       snapshot,
       { x: aircraft.pos.x, y: aircraft.pos.y, z: aircraft.pos.z },
       { x: aircraft.quat.x, y: aircraft.quat.y, z: aircraft.quat.z, w: aircraft.quat.w },

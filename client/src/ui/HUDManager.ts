@@ -122,6 +122,12 @@ const STYLE = `
 .podium-row { display: flex; justify-content: space-between; gap: 40px; font-size: 15px; padding: 5px 12px; background: rgba(255,255,255,.08); margin-bottom: 4px; }
 .podium-row.mvp { background: rgba(255,210,77,.3); }
 #podium-count { margin-top: 18px; font-size: 13px; letter-spacing: 3px; opacity: .8; }
+#room-badge {
+  position: absolute; top: 18px; left: 24px; padding: 6px 12px;
+  background: rgba(6,32,54,.42); border: 1px solid rgba(255,255,255,.22);
+  font-size: 13px; letter-spacing: 2px; pointer-events: auto;
+}
+#room-badge button { font: inherit; font-size: 11px; margin-left: 10px; border: 0; background: #4de1e1; color: #06263d; cursor: pointer; padding: 2px 7px; }
 `;
 
 /** Owns every DOM overlay: reticles, meters, match UI, threats and menus. */
@@ -134,6 +140,7 @@ export class HUDManager {
   private readonly throttleFill: HTMLElement;
   private readonly boostFill: HTMLElement;
   private readonly timer: HTMLElement;
+  private readonly roomBadge: HTMLElement;
   private readonly scoreboard: HTMLElement;
   private readonly killfeed: HTMLElement;
   private readonly overlay: HTMLElement;
@@ -163,6 +170,8 @@ export class HUDManager {
 
     this.timer = this.make(container, 'div', 'timer');
     this.timer.style.display = 'none';
+    this.roomBadge = this.make(container, 'div', 'room-badge');
+    this.roomBadge.style.display = 'none';
     this.scoreboard = this.make(container, 'div', 'scoreboard');
     this.killfeed = this.make(container, 'div', 'killfeed');
 
@@ -192,7 +201,11 @@ export class HUDManager {
     return el;
   }
 
-  showTitle(onFly: (name: string) => void): void {
+  showTitle(
+    onCreate: (name: string) => void,
+    onJoin: (name: string, code: string) => void,
+    initialCode = '',
+  ): void {
     this.overlay.innerHTML = '';
     this.overlay.style.display = 'flex';
     const card = document.createElement('div');
@@ -201,27 +214,63 @@ export class HUDManager {
     title.textContent = 'ACE BRAWL';
     const tagline = document.createElement('p');
     tagline.className = 'tagline';
-    tagline.textContent = 'SKY PIRATE DOGFIGHTING';
-    const row = document.createElement('div');
-    const input = document.createElement('input');
-    input.maxLength = 16;
-    input.placeholder = 'PILOT NAME';
-    input.value = `Pilot${Math.floor(1000 + Math.random() * 9000)}`;
-    const button = document.createElement('button');
-    button.textContent = 'FLY';
-    const fly = (): void => {
-      const value = input.value.trim().slice(0, 16) || 'Pilot';
+    tagline.textContent = 'SKY PIRATE DOGFIGHTING · PEER-TO-PEER';
+
+    const nameRow = document.createElement('div');
+    const nameInput = document.createElement('input');
+    nameInput.maxLength = 16;
+    nameInput.placeholder = 'PILOT NAME';
+    nameInput.value = `Pilot${Math.floor(1000 + Math.random() * 9000)}`;
+    const createButton = document.createElement('button');
+    createButton.textContent = 'CREATE ROOM';
+    nameRow.append(nameInput, createButton);
+
+    const joinRow = document.createElement('div');
+    joinRow.style.marginTop = '12px';
+    const codeInput = document.createElement('input');
+    codeInput.maxLength = 120;
+    codeInput.placeholder = 'ROOM CODE';
+    codeInput.value = initialCode;
+    const joinButton = document.createElement('button');
+    joinButton.textContent = 'JOIN';
+    joinRow.append(codeInput, joinButton);
+
+    const name = (): string => nameInput.value.trim().slice(0, 16) || 'Pilot';
+    createButton.addEventListener('click', () => {
       this.hideOverlay();
-      onFly(value);
-    };
-    button.addEventListener('click', fly);
-    input.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter') fly();
+      onCreate(name());
     });
-    row.append(input, button);
-    card.append(title, tagline, row);
+    joinButton.addEventListener('click', () => {
+      this.hideOverlay();
+      onJoin(name(), codeInput.value);
+    });
+    const onEnter = (event: KeyboardEvent, action: () => void): void => {
+      if (event.key === 'Enter') action();
+    };
+    nameInput.addEventListener('keydown', (event) => onEnter(event, () => createButton.click()));
+    codeInput.addEventListener('keydown', (event) => onEnter(event, () => joinButton.click()));
+
+    const hint = document.createElement('p');
+    hint.className = 'tagline';
+    hint.style.margin = '18px 0 0';
+    hint.textContent = 'HOST A MATCH OR ENTER A FRIEND’S CODE';
+
+    card.append(title, tagline, nameRow, joinRow, hint);
     this.overlay.appendChild(card);
-    input.focus();
+    nameInput.focus();
+  }
+
+  setRoomCode(code: string): void {
+    this.roomBadge.style.display = 'block';
+    this.roomBadge.textContent = `ROOM ${code}`;
+    const button = document.createElement('button');
+    button.textContent = 'COPY LINK';
+    button.addEventListener('click', () => {
+      const link = `${location.origin}${location.pathname}?room=${encodeURIComponent(code)}`;
+      void navigator.clipboard?.writeText(link);
+      button.textContent = 'COPIED';
+    });
+    this.roomBadge.appendChild(button);
   }
 
   showPodium(standings: readonly StandingEntry[], countdownMs: number): void {

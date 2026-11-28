@@ -2,6 +2,11 @@
 
 > **Progress log**
 >
+> - **P2P CONVERSION — COMPLETE.** Render/server removed; Trystero/WebRTC
+>   room transport with browser-side host authority, lobby room codes, invite
+>   links and static GitHub Pages deployment. Two-peer join, hit, death,
+>   killfeed and respawn verified.
+>
 > - **Phase 4 — COMPLETE.** Title/orbit screen with nickname + FLY, 5-minute
 >   FFA timer, Top-5 scoreboard, killfeed, 15s podium with score reset,
 >   off-screen threat chevrons, and full procedural Web Audio. Browser-verified

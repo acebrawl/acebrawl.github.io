@@ -9,5 +9,5 @@
     "declaration": true,
     "noEmit": false
   },
-  "include": ["index.ts", "types.ts", "constants.ts"]
+  "include": ["index.ts", "types.ts", "constants.ts", "CollisionValidator.ts"]
 }

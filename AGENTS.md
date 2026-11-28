@@ -20,10 +20,18 @@ folder to `PATH` for the current shell session):
 $env:PATH = "D:\Giochi\AceBrawl\.toolchain\node-v24.22.3-win-x64;" + $env:PATH
 ```
 
+## Current architecture
+
+Multiplayer is **peer-to-peer via Trystero** (`client/src/network/`). There is no
+server workspace and no Render deployment. The room host runs `MatchAuthority`
+in-browser; the client is deployed as static files to GitHub Pages.
+
 ## Build order
 
-Follow `ace_brawl_development_plan.md` **sequentially, one phase at a time**.
-Verify with a TypeScript build at the end of each phase before continuing.
+`ace_brawl_development_plan.md` records the original phased build. All four
+phases are complete; the networking phase was later converted from the
+authoritative WebSocket server to the P2P transport. Verify with
+`npm run build` before pushing.
 
 ## Code constraints (from the plan)
 
