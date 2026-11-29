@@ -47,7 +47,8 @@ export class Aircraft {
   private readonly colliders: readonly CollisionSphere[];
   private readonly spawnPoints: THREE.Vector3[] = [];
   private boostDelay = 0;
-  private spawnIndex = 0;
+  // Start at -Z so the opening view faces the sun in the sky cubemap.
+  private spawnIndex = 6;
   /** Manual roll target, clamped like the original design. */
   private manualTarget = 0;
 

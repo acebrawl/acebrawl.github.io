@@ -5,6 +5,26 @@ was complete. Gameplay rules, controls and network transport were preserved;
 the work focused on presentation, feedback and a small number of gameplay
 systems that were added on top of the existing authoritative model.
 
+## Cel-shaded rendering pass
+
+- Replaced the procedural sky dome with a six-face cubemap backdrop in
+  `client/public/sky/`, colour-graded to a deep blue sky with white clouds and a
+  drawn sun aligned with the lighting baked into the cubemap.
+- Moved volumetric clouds to a depth-aware fullscreen pass (`CloudRenderer.ts`)
+  with a short light march for self-shadowing, so low banks can mix with the
+  islands without being clipped by the ocean.
+- Reworked the water: Gerstner swell with painted cel bands, turquoise coastal
+  shallows and foam rings around islands, sparse sun dashes, and horizon haze
+  matched to the sky so the sea/sky edge dissolves.
+- Switched islands and aircraft to gradient-mapped `MeshToonMaterial` with ink
+  outlines and a narrow silhouette-only rim; aircraft cast shadows but do not
+  self-receive. `CelShadows.ts` thresholds the filtered shadow lookup to a hard
+  cel edge without dither.
+- Re-enabled hard shadow casting between islands and aircraft while suppressing
+  self-shadow acne on cones, grass caps and the half-torii arches.
+- Copied the supplied `px/nx/py/ny/pz/nz` cubemap assets into the repo (the
+  originals in `D:\Download` were left untouched).
+
 ## Presentation
 
 ### Main menu

@@ -119,7 +119,8 @@ function isOutOfBounds(pos: THREE.Vector3): boolean {
 const OUT_OF_BOUNDS_LIMIT_S = 5;
 const BOUNDS_WARNING_MARGIN = 80;
 let outOfBoundsTime = 0;
-let orbitTime = 0;
+// Start the menu camera looking toward +Z, where the sun sits.
+let orbitTime = -Math.PI / 2 / 0.08;
 let matchRemainingMs = MATCH.DURATION_MS;
 let matchEnded = false;
 let podiumEndAt = 0;

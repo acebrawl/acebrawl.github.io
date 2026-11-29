@@ -68,14 +68,19 @@ export class WorldBuilder {
   private readonly inkMat = createInkMaterial(0.05, PALETTE.ink);
   private readonly inkThinMat = createInkMaterial(0.022, PALETTE.ink);
   private waterMaterial: THREE.ShaderMaterial | null = null;
+  private skyTexture: THREE.CubeTexture | null = null;
+  private skyMesh: THREE.Mesh | null = null;
+  /** Island footprints (x, z, radius, topY) used by the water shader for coastal shading. */
+  private readonly shorePoints: THREE.Vector4[] = [];
   private time = 0;
 
   constructor(scene: THREE.Scene, seed = 1337) {
     this.materials.push(this.inkMat, this.inkThinMat);
     const rand = mulberry32(seed);
     this.buildSky();
-    this.buildWater();
+    // Islands must be generated first so the water can shade their shorelines.
     this.buildIslands(rand);
+    this.buildWater();
     scene.add(this.group);
   }
 
@@ -110,118 +115,73 @@ export class WorldBuilder {
   }
 
   private buildSky(): void {
-    const sunDir = new THREE.Vector3(PALETTE.sunDir.x, PALETTE.sunDir.y, PALETTE.sunDir.z).normalize();
-    const geometry = this.track(new THREE.SphereGeometry(3400, 48, 28));
+    // The backdrop is the supplied six-face cubemap, colour-graded to a blue
+    // sky with white clouds. Volumetric clouds remain a depth-aware pass in
+    // CloudRenderer, layered over this backdrop.
+    const loader = new THREE.CubeTextureLoader();
+    loader.setPath(`${import.meta.env.BASE_URL}sky/`);
+    const texture = loader.load(['px.png', 'nx.png', 'py.png', 'ny.png', 'pz.png', 'nz.png']);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    this.skyTexture = texture;
+
+    const geometry = this.track(new THREE.BoxGeometry(5000, 5000, 5000));
     const material = this.trackMat(new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
+      depthTest: false,
       fog: false,
       uniforms: {
-        topColor: { value: new THREE.Color(PALETTE.skyTop) },
-        horizonColor: { value: new THREE.Color(PALETTE.skyHorizon) },
-        sunColor: { value: new THREE.Color(PALETTE.sun) },
-        sunDir: { value: sunDir },
+        uSky: { value: texture },
+        uHaze: { value: new THREE.Color(PALETTE.haze) },
       },
       vertexShader: `
-        varying vec3 vWorldPos;
+        varying vec3 vDir;
         void main() {
-          vec4 worldPos = modelMatrix * vec4(position, 1.0);
-          vWorldPos = worldPos.xyz;
-          gl_Position = projectionMatrix * viewMatrix * worldPos;
+          vDir = position;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          gl_Position.z = gl_Position.w;
         }
       `,
       fragmentShader: `
-        uniform vec3 topColor;
-        uniform vec3 horizonColor;
-        uniform vec3 sunColor;
-        uniform vec3 sunDir;
-        varying vec3 vWorldPos;
-
-        float hash13(vec3 p) {
-          p = fract(p * 0.1031);
-          p += dot(p, p.yzx + 33.33);
-          return fract((p.x + p.y) * p.z);
-        }
-        float noise3(vec3 p) {
-          vec3 i = floor(p);
-          vec3 f = fract(p);
-          f = f * f * (3.0 - 2.0 * f);
-          float a = mix(hash13(i), hash13(i + vec3(1.0, 0.0, 0.0)), f.x);
-          float b = mix(hash13(i + vec3(0.0, 1.0, 0.0)), hash13(i + vec3(1.0, 1.0, 0.0)), f.x);
-          float c = mix(hash13(i + vec3(0.0, 0.0, 1.0)), hash13(i + vec3(1.0, 0.0, 1.0)), f.x);
-          float e = mix(hash13(i + vec3(0.0, 1.0, 1.0)), hash13(i + vec3(1.0, 1.0, 1.0)), f.x);
-          return mix(mix(a, b, f.y), mix(c, e, f.y), f.z);
-        }
-        float fbm(vec3 p) {
-          float value = 0.0;
-          float amplitude = 0.5;
-          for (int i = 0; i < 4; i++) {
-            value += amplitude * noise3(p);
-            p *= 2.07;
-            amplitude *= 0.5;
-          }
-          return value;
-        }
-        float cloudDensity(vec3 p) {
-          float h = (p.y + 170.0) / 850.0;
-          if (h < 0.0 || h > 1.0) return 0.0;
-          // Three decks: low wisps between the islands, mid banks and high cumulus.
-          float lowDeck = smoothstep(0.02, 0.10, h) * (1.0 - smoothstep(0.24, 0.36, h));
-          float midDeck = smoothstep(0.34, 0.42, h) * (1.0 - smoothstep(0.56, 0.68, h));
-          float highDeck = smoothstep(0.62, 0.72, h) * (1.0 - smoothstep(0.92, 1.0, h));
-          float height = max(max(lowDeck * 0.7, midDeck * 0.8), highDeck * 0.65);
-          float n = fbm(p * 0.009);
-          float mask = smoothstep(0.58, 0.76, n);
-          return mask * height;
-        }
+        uniform samplerCube uSky;
+        uniform vec3 uHaze;
+        varying vec3 vDir;
 
         void main() {
-          vec3 ray = normalize(vWorldPos - cameraPosition);
-          float h = smoothstep(-0.06, 0.58, ray.y);
-          vec3 col = mix(horizonColor, topColor, h);
+          vec3 dir = normalize(vDir);
+          vec3 c = textureCube(uSky, dir).rgb;
+          float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
 
-          float horizonBand = exp(-abs(ray.y) * 9.0);
-          col = mix(col, vec3(0.84, 0.94, 1.0), horizonBand * 0.18);
+          // The supplied map is a peach/purple sunset: warm pixels are the
+          // clouds, cool pixels are the sky. Remap each class independently.
+          float warm = smoothstep(0.0, 0.12, c.r - c.b);
+          vec3 sky = mix(vec3(0.02, 0.10, 0.30), vec3(0.08, 0.35, 0.72), clamp(l * 1.5, 0.0, 1.0));
+          vec3 cloud = vec3(0.98, 0.99, 1.0) * clamp(l * 1.3, 0.0, 1.0);
+          vec3 col = mix(sky, cloud, warm);
 
-          float sunDot = max(dot(ray, sunDir), 0.0);
-          float mie = pow(sunDot, 10.0) * 0.28 + pow(sunDot, 64.0) * 0.55;
-          float disc = smoothstep(0.9985, 0.9995, sunDot) * 1.35;
-          col += sunColor * (mie + disc);
+          // Match the sea's distance haze at the horizon so the water/sky
+          // boundary has no visible edge.
+          float horizon = exp(-abs(dir.y) * 6.0);
+          col = mix(col, uHaze, horizon * 0.72);
 
-          // Raymarch a world-space cloud volume so clouds parallax correctly,
-          // including when the aircraft climbs above the cloud decks.
-          if (abs(ray.y) > 0.005) {
-            float t0 = (-170.0 - cameraPosition.y) / ray.y;
-            float t1 = (680.0 - cameraPosition.y) / ray.y;
-            if (t1 < t0) { float tmp = t0; t0 = t1; t1 = tmp; }
-            t0 = max(t0, 20.0);
-            t1 = min(t1, 2800.0);
-            if (t1 > t0) {
-              float stepLength = (t1 - t0) / 64.0;
-              float jitter = hash13(vec3(gl_FragCoord.xy, 7.0)) * stepLength;
-              float horizonFade = smoothstep(0.015, 0.13, abs(ray.y));
-              vec3 accum = vec3(0.0);
-              float transmittance = 1.0;
-              for (int i = 0; i < 64; i++) {
-                vec3 samplePos = cameraPosition + ray * (t0 + jitter + (float(i) + 0.5) * stepLength);
-                float density = cloudDensity(samplePos);
-                if (density > 0.001) {
-                  float light = dot(normalize(vec3(-ray.x, 0.75, -ray.z)), sunDir) * 0.5 + 0.5;
-                  vec3 cloudColor = mix(vec3(0.68, 0.78, 0.88), vec3(1.0, 0.99, 0.96), smoothstep(0.3, 0.85, light));
-                  float alpha = clamp(density * stepLength * 0.009 * horizonFade, 0.0, 0.3);
-                  accum += cloudColor * alpha * transmittance;
-                  transmittance *= 1.0 - alpha;
-                }
-              }
-              col = col * transmittance + accum;
-            }
-          }
+          // The sun is drawn in CloudRenderer's composite pass so it is not
+          // buried under the volumetric clouds.
 
           gl_FragColor = vec4(col, 1.0);
+          #include <colorspace_fragment>
         }
       `,
     }));
-    this.group.add(new THREE.Mesh(geometry, material));
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = -1000;
+    // Keep the dome centred on the camera: the cubemap is a direction lookup,
+    // not a world-space object that should parallax as the aircraft moves.
+    mesh.onBeforeRender = (_renderer, _scene, camera) => {
+      mesh.position.copy(camera.position);
+    };
+    this.skyMesh = mesh;
+    this.group.add(mesh);
   }
 
   private buildWater(): void {
@@ -237,12 +197,18 @@ export class WorldBuilder {
         uSunColor: { value: new THREE.Color(PALETTE.sun) },
         uDeep: { value: new THREE.Color(PALETTE.waterDeep) },
         uMid: { value: new THREE.Color(PALETTE.water) },
-        uLight: { value: new THREE.Color(0x8edcf5) },
+        uLight: { value: new THREE.Color(0x9fe4ee) },
         uFoam: { value: new THREE.Color(0xeaf8ff) },
         uSky: { value: new THREE.Color(PALETTE.skyHorizon) },
         uSkyTop: { value: new THREE.Color(PALETTE.skyTop) },
-        uFogColor: { value: new THREE.Color(PALETTE.skyHorizon) },
-        uFogDensity: { value: 0.00032 },
+        uWarm: { value: new THREE.Color(PALETTE.skyWarm) },
+        uShallow: { value: new THREE.Color(PALETTE.waterShallow) },
+        uAbyss: { value: new THREE.Color(PALETTE.waterAbyss) },
+        uFogColor: { value: new THREE.Color(PALETTE.haze) },
+        // Strong enough that distant water converges to the same haze colour
+        // the sky dome uses at the horizon.
+        uFogDensity: { value: 0.0005 },
+        uIslands: { value: this.shorePoints },
       },
       vertexShader: `
         uniform float uTime;
@@ -292,9 +258,13 @@ export class WorldBuilder {
         uniform vec3 uFoam;
         uniform vec3 uSky;
         uniform vec3 uSkyTop;
+        uniform vec3 uWarm;
+        uniform vec3 uShallow;
+        uniform vec3 uAbyss;
         uniform vec3 uFogColor;
         uniform float uFogDensity;
         uniform float uTime;
+        uniform vec4 uIslands[18];
         varying vec3 vWorldPos;
         varying vec3 vNormalW;
         varying float vCrest;
@@ -318,40 +288,94 @@ export class WorldBuilder {
         void main() {
           vec3 N = normalize(vNormalW);
           vec3 V = normalize(cameraPosition - vWorldPos);
-          float lambert = max(dot(N, uSunDir), 0.0);
-          // Hard 3-step anime bands instead of a continuous plastic gradient.
-          vec3 col = mix(uDeep, uMid, step(0.22, lambert));
-          col = mix(col, uLight, step(0.62, lambert));
-
-          float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
-          vec3 R = reflect(-V, N);
-          vec3 reflectedSky = mix(uSky, uSkyTop, smoothstep(-0.05, 0.55, R.y));
-          float skyStreak = noise2(R.xz * 0.004 + vec2(uTime * 0.02, 0.0));
-          reflectedSky += vec3(0.14) * smoothstep(0.58, 0.82, skyStreak);
-          col = mix(col, reflectedSky, clamp(fresnel * 0.38, 0.0, 0.42));
-
-          float glint = pow(max(dot(R, uSunDir), 0.0), 80.0);
-          float glintMask = 0.35 + 0.65 * noise2(vWorldPos.xz * 0.05 + vec2(uTime * 0.25, 0.0));
-          col += uSunColor * glint * glintMask * 0.7;
-
-          float crestBand = smoothstep(2.0, 3.4, vCrest) * (1.0 - smoothstep(4.4, 5.8, vCrest));
-          float foamNoise = noise2(vWorldPos.xz * 0.006 + vec2(uTime * 0.05, -uTime * 0.04));
-          foamNoise = foamNoise * 0.7 + noise2(vWorldPos.xz * 0.018) * 0.3;
-          float foam = crestBand * smoothstep(0.42, 0.72, foamNoise);
-          col = mix(col, uFoam, foam * 0.75);
-
           float dist = length(cameraPosition - vWorldPos);
+          vec2 p = vWorldPos.xz;
+
+          // Subtle hand-drawn ripples near the camera tilt the lighting ramp
+          // without changing the sea's colours or reflections.
+          float detailFade = 1.0 - smoothstep(150.0, 800.0, dist);
+          float r1 = sin(dot(p, vec2(0.83, 0.55)) * 0.42 + uTime * 1.9);
+          float r2 = sin(dot(p, vec2(-0.48, 0.88)) * 0.67 + uTime * 2.4);
+          float r3 = sin(dot(p, vec2(0.17, -0.98)) * 1.05 + uTime * 3.1);
+          N = normalize(N + vec3(
+            (r1 * 0.7 + r2 * 0.45 + r3 * 0.22) * 0.045,
+            0.0,
+            (r1 * 0.5 - r2 * 0.7 + r3 * 0.3) * 0.045
+          ) * detailFade);
+
+          // Distance to the nearest island shoreline. The islands are static,
+          // so their footprints are uploaded once instead of needing a depth
+          // prepass just to paint the coastal turquoise and foam line.
+          float shore = 1.0e9;
+          for (int i = 0; i < 18; i++) {
+            vec4 isle = uIslands[i];
+            shore = min(shore, length(p - isle.xy) - isle.z);
+          }
+          // Break the perfect circles of the island footprints with a slow,
+          // world-space noise so the coastline and its foam line read organic.
+          shore += (noise2(p * 0.012 + vec2(3.7, 9.2)) - 0.5) * 18.0;
+          float shallow = 1.0 - smoothstep(0.0, 45.0, shore);
+
+          // Anime cel ramp driven by both facing and wave height, so the sea
+          // has drawn swell shapes instead of one flat highlight tone.
+          float lambert = dot(N, uSunDir) * 0.5 + 0.5;
+          float shade = lambert * 0.55 + smoothstep(-5.0, 5.0, vCrest) * 0.45;
+          // Derivative-based band width stops the cel edges turning into jagged
+          // staircases when the grazing sun makes shade change quickly.
+          float bandAA = max(fwidth(shade) * 1.2, 0.025);
+          vec3 col = uDeep;
+          col = mix(col, uMid, smoothstep(0.38 - bandAA, 0.38 + bandAA, shade));
+          col = mix(col, uLight, smoothstep(0.62 - bandAA, 0.62 + bandAA, shade));
+          // Crest lips get their own step, so a wave reads as a drawn shape.
+          float crestLip = smoothstep(2.4, 3.2, vCrest);
+          col = mix(col, uFoam, crestLip * smoothstep(0.45, 0.55, lambert) * 0.35);
+
+          // Turquoise only right at the coast; open water stays deep navy.
+          col = mix(col, uShallow, shallow * 0.80);
+          float abyss = smoothstep(250.0, 1300.0, dist) * (1.0 - shallow);
+          col = mix(col, uAbyss, abyss * 0.65);
+
+          float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.2);
+          vec3 R = reflect(-V, N);
+          vec3 reflectedSky = mix(uSky, uSkyTop, smoothstep(-0.05, 0.60, R.y));
+          reflectedSky = mix(reflectedSky, uWarm, pow(max(dot(R, uSunDir), 0.0), 4.0) * 0.35);
+          float skyStreak = noise2(R.xz * 0.004 + vec2(uTime * 0.02, 0.0));
+          reflectedSky += vec3(0.08) * smoothstep(0.60, 0.85, skyStreak);
+          col = mix(col, reflectedSky, clamp(fresnel * 0.18, 0.0, 0.24));
+
+          // Sparse, soft sun dashes instead of a continuous plastic sparkle.
+          vec2 gp = p / 26.0;
+          vec2 cell = floor(gp);
+          vec2 f = fract(gp) - 0.5 - (vec2(hash21(cell), hash21(cell + 13.7)) - 0.5) * 0.4;
+          float dash = exp(-pow(abs(f.x) * 7.0 + abs(f.y) * 1.6, 2.0));
+          float spec = pow(max(dot(R, uSunDir), 0.0), 48.0);
+          float live = step(0.95, hash21(cell + 3.1)) * (0.6 + 0.4 * sin(uTime * 2.0 + hash21(cell) * 30.0));
+          col += uSunColor * dash * spec * live * 0.12;
+
+          // A broken foam line hugging the shore, light churn in the shallows,
+          // and sparse whitecaps on the Gerstner crests.
+          float foamNoise = noise2(p * 0.02 + vec2(uTime * 0.08, -uTime * 0.05)) * 0.6
+                          + noise2(p * 0.06) * 0.4;
+          float shoreWave = sin(shore * 0.35 + uTime * 2.0) * 1.2;
+          float shoreLine = exp(-pow((shore + shoreWave - 2.0) / 3.5, 2.0));
+          float shoreFoam = shoreLine * smoothstep(0.35, 0.75, foamNoise)
+                          * (1.0 - smoothstep(800.0, 1600.0, dist));
+          float churn = shallow * smoothstep(0.62, 0.90, noise2(p * 0.01 + vec2(uTime * 0.03, 0.0))) * 0.15;
+          float crestBand = smoothstep(2.0, 3.4, vCrest) * (1.0 - smoothstep(4.4, 5.8, vCrest));
+          float crestFoam = crestBand * smoothstep(0.42, 0.72, foamNoise) * 0.45;
+          col = mix(col, uFoam, clamp(shoreFoam * 0.55 + churn + crestFoam, 0.0, 0.85));
+
           float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * dist * dist);
           col = mix(col, uFogColor, clamp(fogFactor, 0.0, 1.0));
 
           gl_FragColor = vec4(col, 1.0);
+          #include <colorspace_fragment>
         }
       `,
     }));
 
     const water = new THREE.Mesh(geometry, this.waterMaterial);
     water.position.y = WORLD.WATER_Y;
-    water.receiveShadow = false;
     this.group.add(water);
   }
 
@@ -361,6 +385,11 @@ export class WorldBuilder {
     const grassMat = this.toon(PALETTE.grass);
     const grassLightMat = this.toon(PALETTE.grassLight);
     const archMat = this.toon(PALETTE.arch);
+    // Back-face shadow volumes prevent these receiving surfaces from
+    // self-shadowing into stripes at grazing angles.
+    grassMat.shadowSide = THREE.BackSide;
+    grassLightMat.shadowSide = THREE.BackSide;
+    archMat.shadowSide = THREE.BackSide;
 
     let lighthouseSpot: { x: number; y: number; z: number } | null = null;
     let closestToCentre = Infinity;
@@ -378,13 +407,24 @@ export class WorldBuilder {
       const cone = this.addInked(island, this.track(new THREE.ConeGeometry(radius, height, 12, 4)), i % 3 === 0 ? rockDarkMat : rockMat);
       cone.rotation.x = Math.PI;
       cone.position.y = -height / 2;
+      // The cone casts onto other islands but must not receive: its steep
+      // low-poly faces would self-shadow into a stippled mess.
+      cone.castShadow = true;
+      cone.receiveShadow = false;
 
       const cap = this.addInked(island, this.track(new THREE.CylinderGeometry(radius * 0.99, radius, 5, 18, 2)), i % 2 === 0 ? grassMat : grassLightMat);
       cap.position.y = 1.5;
+      // The cone below casts the island's shadow; the cap only receives.
+      cap.castShadow = false;
+      cap.receiveShadow = true;
 
       // A chunky stone arch on roughly half the islands.
       if (rand() > 0.45) {
         const arch = this.addInked(island, this.track(new THREE.TorusGeometry(radius * 0.34, radius * 0.07, 8, 18, Math.PI)), archMat, true);
+        // Receives shadows from aircraft/islands but does not cast onto its own
+        // curved surface, which produces stippling on the hard shadow path.
+        arch.castShadow = false;
+        arch.receiveShadow = true;
         arch.position.set((rand() * 2 - 1) * radius * 0.3, 4, (rand() * 2 - 1) * radius * 0.3);
         arch.rotation.y = rand() * Math.PI;
       }
@@ -401,6 +441,7 @@ export class WorldBuilder {
       // One exact cone descriptor instead of overlapping spheres that caused
       // phantom hits well outside the visible rock.
       this.colliders.push({ x, y: topY, z, radius: radius * 0.99, height });
+      this.shorePoints.push(new THREE.Vector4(x, z, radius * 0.99, topY));
     }
 
     if (lighthouseSpot) this.buildLighthouse(lighthouseSpot);
@@ -447,6 +488,7 @@ export class WorldBuilder {
     for (const geometry of this.geometries) geometry.dispose();
     for (const material of this.materials) material.dispose();
     this.toonGradient.dispose();
+    this.skyTexture?.dispose();
     this.group.removeFromParent();
   }
 }

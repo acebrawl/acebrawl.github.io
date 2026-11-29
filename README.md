@@ -35,6 +35,9 @@ couple of friends.
   and appear in the kill feed, radar and your XP tally.
 - **Feedback that reads** — sharp-turn contrails, low-health smoke, plane-break
   debris on death, respawn screen, spawn shield and subtle firing shake.
+- **Cel-shaded world** — toon-gradient islands and aircraft with ink outlines,
+  hard shadows between objects, turquoise island coastlines, volumetric clouds
+  and a deep blue cubemap sky with a drawn sun.
 - **5-minute matches** — podium with team result, top pilots and your XP progress.
 
 ## Play with a friend
@@ -115,8 +118,10 @@ Pushes to `main` automatically build and publish the site to GitHub Pages via
 
 Source layout: `client/src/core` (engine, input, audio, pilot vault),
 `client/src/entities` (flight, aircraft, drones, tracers), `client/src/graphics`
-(world, planes, effects), `client/src/network` (Trystero rooms, host authority)
-and `client/src/ui` (menus and HUD). Shared rules and constants live in `shared/`.
+(world, planes, effects, depth-aware cloud pass, cel shadow patch),
+`client/src/network` (Trystero rooms, host authority) and `client/src/ui` (menus
+and HUD). The six skybox faces live in `client/public/sky/`. Shared rules and
+constants live in `shared/`.
 A detailed history of the redesign is in [`CHANGELOG.md`](CHANGELOG.md).
 
 ### Local toolchain rule

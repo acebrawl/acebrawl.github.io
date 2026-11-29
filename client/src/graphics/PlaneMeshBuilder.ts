@@ -8,7 +8,7 @@ export interface PlaneVisual {
   /** Wing-cannon attachment points for muzzle flashes. */
   muzzles: [THREE.Object3D, THREE.Object3D];
   /** Materials that can be flashed white on a confirmed hit. */
-  bodyMaterials: THREE.MeshStandardMaterial[];
+  bodyMaterials: THREE.MeshToonMaterial[];
 }
 
 interface FuselageStation {
@@ -23,7 +23,7 @@ interface FuselageStation {
  * Adds a painterly 2-band cel-shaded look + crisp Fresnel rim-light so planes
  * match the bold illustrated Mediterranean aesthetic.
  */
-function applyStylizedShader(material: THREE.MeshStandardMaterial, rimColor = 0xc4f0ff, strength = 0.38): void {
+function applyStylizedShader(material: THREE.Material, rimColor = 0x9fd8ef, strength = 0.14): void {
   const rim = new THREE.Color(rimColor);
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uRimColor = { value: rim };
@@ -34,13 +34,28 @@ function applyStylizedShader(material: THREE.MeshStandardMaterial, rimColor = 0x
         '#include <dithering_fragment>',
         `
         vec3 viewDirF = normalize(vViewPosition);
-        float fresnelF = smoothstep(0.45, 0.85, 1.0 - clamp(dot(normalize(normal), viewDirF), 0.0, 1.0));
+        float facing = clamp(dot(normalize(normal), viewDirF), 0.0, 1.0);
+        // Only the true silhouette catches the rim: a tight, sharpened band.
+        float fresnelF = pow(smoothstep(0.78, 0.97, 1.0 - facing), 2.0);
         gl_FragColor.rgb += uRimColor * fresnelF * uRimStrength;
         #include <dithering_fragment>
         `,
       );
   };
   material.customProgramCacheKey = () => `plane-cel-${rimColor}-${strength}`;
+}
+
+/** Four hard toon steps; unlike PBR this keeps the livery colour saturated. */
+function createToonGradient(): THREE.DataTexture {
+  const texture = new THREE.DataTexture(
+    new Uint8Array([110, 110, 110, 255, 165, 165, 165, 255, 215, 215, 215, 255, 255, 255, 255, 255]),
+    4, 1, THREE.RGBAFormat,
+  );
+  texture.magFilter = THREE.NearestFilter;
+  texture.minFilter = THREE.NearestFilter;
+  texture.generateMipmaps = false;
+  texture.needsUpdate = true;
+  return texture;
 }
 
 /** Inverted-hull ink outline material for crisp cartoon silhouettes. */
@@ -302,25 +317,27 @@ function buildSpinnerGeometry(): THREE.BufferGeometry {
 /** Builds a polished stylized fighter plane matching the sleek reference silhouette. Local forward is -Z. */
 export function buildPlaneMesh(color: number): PlaneVisual {
   const group = new THREE.Group();
-  const bodyMaterials: THREE.MeshStandardMaterial[] = [];
+  const bodyMaterials: THREE.MeshToonMaterial[] = [];
+  const gradientMap = createToonGradient();
 
-  const bodyMat = new THREE.MeshStandardMaterial({
+  const bodyMat = new THREE.MeshToonMaterial({
     color,
     vertexColors: true,
-    metalness: 0.08,
-    roughness: 0.62,
-    envMapIntensity: 0.55,
+    gradientMap,
+    emissive: new THREE.Color(color).multiplyScalar(0.05),
+    // Back faces cast the shadow volume, which avoids acne on the low-poly hull.
+    shadowSide: THREE.BackSide,
   });
-  applyStylizedShader(bodyMat, 0xb8eeff, 0.34);
+  applyStylizedShader(bodyMat, 0x9fd8ef, 0.06);
 
-  const accentMat = new THREE.MeshStandardMaterial({
+  const accentMat = new THREE.MeshToonMaterial({
     color: new THREE.Color(color).multiplyScalar(0.74),
     vertexColors: true,
-    metalness: 0.08,
-    roughness: 0.64,
-    envMapIntensity: 0.5,
+    gradientMap,
+    emissive: new THREE.Color(color).multiplyScalar(0.04),
+    shadowSide: THREE.BackSide,
   });
-  applyStylizedShader(accentMat, 0xb8eeff, 0.30);
+  applyStylizedShader(accentMat, 0x9fd8ef, 0.05);
 
   bodyMaterials.push(bodyMat, accentMat);
 
@@ -328,9 +345,8 @@ export function buildPlaneMesh(color: number): PlaneVisual {
   const add = (geometry: THREE.BufferGeometry, material: THREE.Material, withOutline = true): THREE.Mesh => {
     const mesh = new THREE.Mesh(geometry, material);
     mesh.castShadow = true;
-    // Small fast-moving aircraft don't benefit from self-shadowing, and it
-    // caused visible shimmer/acne on the low-poly surfaces.
-    mesh.receiveShadow = false;
+    // Airframes cast cel shadows but do not receive them: the low-poly hull
+    // self-shadow flickers badly with the hard binary shadow map.
     group.add(mesh);
     if (withOutline) {
       const outline = new THREE.Mesh(geometry, outlineMat);
